@@ -1,0 +1,6 @@
+# ── solo macOS: terminales y fuentes ──
+cask "ghostty"
+cask "wezterm@nightly"
+cask "font-blex-mono-nerd-font"
+cask "font-jetbrains-mono-nerd-font"
+cask "font-symbols-only-nerd-font"

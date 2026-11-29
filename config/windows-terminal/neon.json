@@ -1,0 +1,55 @@
+{
+  "$help": "Neon Vim Ultimate: fragmento de Windows Terminal (agrega esquema + perfiles sin tocar tu settings.json)",
+  "profiles": [
+    {
+      "guid": "{6f3f2a8e-6a1b-4c3f-9d7e-0e9b1c2d3a01}",
+      "name": "Neon · PowerShell 7",
+      "commandline": "pwsh.exe -NoLogo",
+      "startingDirectory": "%USERPROFILE%",
+      "colorScheme": "Neon Osaka",
+      "font": { "face": "BlexMono Nerd Font", "size": 11 },
+      "opacity": 88,
+      "useAcrylic": true,
+      "padding": "8",
+      "cursorShape": "filledBox",
+      "antialiasingMode": "cleartype"
+    },
+    {
+      "guid": "{6f3f2a8e-6a1b-4c3f-9d7e-0e9b1c2d3a02}",
+      "name": "Neon · Herdr (agentes)",
+      "commandline": "pwsh.exe -NoLogo -Command herdr",
+      "startingDirectory": "%USERPROFILE%",
+      "colorScheme": "Neon Osaka",
+      "font": { "face": "BlexMono Nerd Font", "size": 11 },
+      "opacity": 88,
+      "useAcrylic": true,
+      "padding": "8",
+      "cursorShape": "filledBox"
+    }
+  ],
+  "schemes": [
+    {
+      "name": "Neon Osaka",
+      "background": "#031219",
+      "foreground": "#91A8AA",
+      "cursorColor": "#32B9AA",
+      "selectionBackground": "#0B3A47",
+      "black": "#002831",
+      "red": "#F86265",
+      "green": "#94B109",
+      "yellow": "#D49A0A",
+      "blue": "#529EF9",
+      "purple": "#F8579A",
+      "cyan": "#32B9AA",
+      "white": "#F0EBDC",
+      "brightBlack": "#6E8B95",
+      "brightRed": "#FB5C41",
+      "brightGreen": "#A3C41A",
+      "brightYellow": "#E6AE2A",
+      "brightBlue": "#73B3FF",
+      "brightPurple": "#8987D3",
+      "brightCyan": "#5FD4C6",
+      "brightWhite": "#FDF7E7"
+    }
+  ]
+}

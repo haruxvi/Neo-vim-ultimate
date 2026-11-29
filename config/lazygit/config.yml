@@ -1,0 +1,31 @@
+# ── Neon Vim Ultimate · lazygit ───────────────────────────────────────────
+# Dentro de Neovim (;g / <leader>gg) snacks sincroniza el tema; esto aplica fuera.
+gui:
+  nerdFontsVersion: "3"
+  showIcons: true
+  showFileTree: true
+  showRandomTip: false
+  showCommandLog: false
+  border: rounded
+  theme:
+    activeBorderColor: ["#32b9aa", bold]
+    inactiveBorderColor: ["#0b3a47"]
+    optionsTextColor: ["#529ef9"]
+    selectedLineBgColor: ["#0b3a47"]
+    cherryPickedCommitBgColor: ["#8987d3"]
+    cherryPickedCommitFgColor: ["#031219"]
+    unstagedChangesColor: ["#f86265"]
+    defaultFgColor: ["#91a8aa"]
+    searchingActiveBorderColor: ["#d49a0a", bold]
+git:
+  diffRenderers:
+    - type: stdinFilter
+      name: delta
+      colorArg: always
+      command: delta --dark --paging=never --line-numbers
+  commit:
+    signOff: false
+  parseEmoji: true
+os:
+  editPreset: nvim-remote
+promptToReturnFromSubprocess: false

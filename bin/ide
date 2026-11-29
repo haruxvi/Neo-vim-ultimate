@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# ide — layout de trabajo: Neovim arriba-izquierda, agente IA a la derecha, shell abajo.
+#   Dentro de Herdr usa su API; dentro de tmux crea los splits; fuera de ambos abre Herdr.
+set -euo pipefail
+self="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
+NEON_HOME="${NEON_HOME:-$(cd "$(dirname "$self")/.." && pwd)}"
+
+agent=""
+for a in claude opencode codex gemini; do
+  command -v "$a" >/dev/null 2>&1 && { agent="$a"; break; }
+done
+
+if [[ ${HERDR_ENV:-} == 1 ]]; then
+  HERDR_ACTIVE_PANE_ID="${HERDR_PANE_ID:-}" HERDR_ACTIVE_PANE_CWD="$PWD" \
+    node "$NEON_HOME/config/herdr/scripts/neon-herdr.mjs" ide
+elif [[ -n ${TMUX:-} ]]; then
+  tmux split-window -h -l 38% -c "#{pane_current_path}" ${agent:+"$agent"}
+  tmux select-pane -L
+  tmux split-window -v -l 25% -c "#{pane_current_path}"
+  tmux select-pane -U
+  exec nvim
+elif command -v herdr >/dev/null 2>&1; then
+  exec herdr
+else
+  exec nvim
+fi

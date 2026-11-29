@@ -1,0 +1,8 @@
+# ── devops: contenedores, IaC, Kubernetes ──
+tap "hashicorp/tap"
+brew "hashicorp/tap/terraform"
+brew "kubernetes-cli"
+brew "helm"
+brew "k9s"
+brew "ansible"
+brew "dive"

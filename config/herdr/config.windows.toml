@@ -1,0 +1,82 @@
+# ── Neon Vim Ultimate · Herdr (Windows) ───────────────────────────────────
+# Igual que config.toml pero los comandos corren con cmd.exe (%VAR%) y pwsh como shell.
+# Se copia a %APPDATA%\herdr\config.toml   ·   prefix = ctrl+b   ·   ayuda: prefix+?
+onboarding = false
+
+[theme]
+name = "solarized"
+
+[ui]
+hide_tab_bar_when_single_tab = true
+tab_bar_position = "bottom"
+sidebar_width = 26
+window_title = "{workspace}: {terminal_title}"
+agent_panel_sort = "priority"
+
+[ui.sidebar.agents.rows_by_agent]
+claude = [["state_icon", "machine", "workspace", "tab"], ["terminal_title_stripped"]]
+
+[terminal]
+new_cwd = "follow"
+default_shell = "pwsh.exe"
+
+[worktrees]
+directory = "~/.herdr/worktrees"
+
+[keys]
+goto = "prefix+u"
+reload_config = "prefix+shift+r"
+last_pane = "prefix+;"
+split_vertical = ["prefix+v", "prefix+|", "prefix+backslash"]
+split_horizontal = ["prefix+minus", "prefix+_"]
+focus_pane_left = ["prefix+h", "ctrl+alt+h"]
+focus_pane_down = ["prefix+j", "ctrl+alt+j"]
+focus_pane_up = ["prefix+k", "ctrl+alt+k"]
+focus_pane_right = ["prefix+l", "ctrl+alt+l"]
+new_worktree = "prefix+shift+g"
+open_worktree = "prefix+alt+g"
+remove_worktree = "prefix+alt+d"
+
+[[keys.command]]
+key = "prefix+g"
+type = "pane"
+description = "lazygit en el proyecto"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" lazygit'
+
+[[keys.command]]
+key = "prefix+e"
+type = "pane"
+description = "Neovim en el proyecto"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" nvim'
+
+[[keys.command]]
+key = "prefix+f"
+type = "shell"
+description = "yazi lateral (toggle)"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" files'
+
+[[keys.command]]
+key = "prefix+i"
+type = "shell"
+description = "Layout IDE: nvim + agente + shell"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" ide'
+
+[[keys.command]]
+key = "prefix+s"
+type = "pane"
+description = "lazysql (bases de datos)"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" lazysql'
+
+[[keys.command]]
+key = "prefix+d"
+type = "pane"
+description = "lazydocker"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" lazydocker'
+
+[[keys.command]]
+key = "prefix+t"
+type = "popup"
+description = "Terminal popup"
+command = "pwsh.exe -NoLogo"
+width = "80%"
+height = "70%"

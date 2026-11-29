@@ -1,0 +1,170 @@
+---@class neon
+--- Núcleo de Neon Vim Ultimate: detección de SO, rutas, ajustes del usuario y
+--- selección de "extras" de LazyVim según los perfiles elegidos en el instalador.
+--- No depende de ningún plugin (se carga antes que lazy.nvim).
+local M = {}
+
+M.is_win = vim.fn.has("win32") == 1
+M.is_mac = vim.fn.has("mac") == 1
+M.is_wsl = vim.fn.has("wsl") == 1
+M.is_linux = not M.is_win and not M.is_mac
+
+local home = vim.uv.os_homedir() or vim.fn.expand("~")
+local data_root = M.is_win and (vim.env.LOCALAPPDATA or home)
+  or (vim.env.XDG_DATA_HOME or vim.fs.joinpath(home, ".local", "share"))
+
+M.paths = {
+  settings = vim.fs.joinpath(home, ".config", "neon", "settings.json"),
+  data = vim.fs.joinpath(data_root, "neon"),
+}
+-- venv dedicado al provider python3 de Neovim (pynvim, jupyter_client, jupytext...)
+M.paths.venv = vim.fs.joinpath(M.paths.data, "venv")
+M.paths.venv_bin = M.is_win and vim.fs.joinpath(M.paths.venv, "Scripts") or vim.fs.joinpath(M.paths.venv, "bin")
+M.paths.python = vim.fs.joinpath(M.paths.venv_bin, M.is_win and "python.exe" or "python")
+
+M.defaults = {
+  -- Packs de lenguajes y herramientas. El instalador escribe tu elección en
+  -- ~/.config/neon/settings.json; puedes editarlo y reiniciar Neovim.
+  profiles = {
+    web = true, -- TS/JS, React, Vue, Svelte, Angular, Astro, Tailwind, Prisma, Emmet
+    backend = true, -- Java/Spring Boot, Kotlin, Go, Rust, Python, C/C++, SQL, Docker, REST
+    mobile = true, -- React Native, Flutter/Dart, Kotlin/Jetpack Compose, Swift (macOS)
+    data = true, -- Python + Jupyter (molten/jupytext/quarto), CSV, SQL
+    devops = true, -- Docker, Terraform, Helm, Ansible
+    ai = true, -- Claude Code, agentes CLI (sidekick), integración con Herdr
+    extra = false, -- PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX
+  },
+  colorscheme = "solarized-osaka",
+  osaka_style = "vivid", -- "" (clásico) | "vivid" (el del video 2027)
+  transparent = true,
+  ai = {
+    claudecode = true, -- coder/claudecode.nvim (protocolo IDE oficial de Claude Code)
+    sidekick = true, -- folke/sidekick.nvim (Claude, Codex, OpenCode, Gemini... en un panel)
+    copilot = false, -- completado inline + NES con copilot-language-server (requiere cuenta)
+    avante = false, -- avante.nvim (chat estilo Cursor; necesita API key)
+  },
+  ui = {
+    discipline = true, -- "Hold it Cowboy!": te frena si abusas de hjkl
+    smear_cursor = false, -- animación del cursor
+    treesitter_context = true, -- muestra la función/clase actual arriba
+  },
+}
+
+local function read_settings()
+  local path = M.paths.settings
+  if vim.fn.filereadable(path) == 0 then
+    return {}
+  end
+  local ok, decoded = pcall(function()
+    local text = table.concat(vim.fn.readfile(path), "\n"):gsub("^\239\187\191", "") -- sin BOM
+    return vim.json.decode(text, { luanil = { object = true, array = true } })
+  end)
+  if not ok or type(decoded) ~= "table" then
+    vim.schedule(function()
+      vim.notify("Neon: no pude leer " .. path .. " (JSON inválido). Uso valores por defecto.", vim.log.levels.WARN)
+    end)
+    return {}
+  end
+  return decoded
+end
+
+M.settings = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), read_settings())
+
+---@param name string
+function M.has_profile(name)
+  return M.settings.profiles[name] == true
+end
+
+---@param name string
+function M.has_ai(name)
+  return M.settings.profiles.ai == true and M.settings.ai[name] == true
+end
+
+---@param bin string
+function M.executable(bin)
+  return vim.fn.executable(bin) == 1
+end
+
+--- Lista de extras de LazyVim a importar según perfiles/ajustes.
+---@return LazySpec[]
+function M.extras()
+  local s, p = M.settings, M.settings.profiles
+  local list = {
+    -- Núcleo IDE (siempre)
+    "coding.mini-surround",
+    "editor.inc-rename",
+    "editor.dial",
+    "editor.overseer",
+    "editor.harpoon2",
+    "dap.core",
+    "test.core",
+    "lang.markdown",
+    "lang.json",
+    "lang.yaml",
+    "lang.toml",
+    "lang.git",
+    "util.project",
+    "util.dot",
+    "util.octo",
+    "util.startuptime",
+  }
+  local function add(...)
+    vim.list_extend(list, { ... })
+  end
+  if s.ui.treesitter_context then
+    add("ui.treesitter-context")
+  end
+  if s.ui.smear_cursor then
+    add("ui.smear-cursor")
+  end
+  if p.web or p.mobile then
+    add("lang.typescript", "lang.tailwind", "linting.eslint", "formatting.prettier")
+  end
+  if p.web then
+    add("lang.vue", "lang.svelte", "lang.angular", "lang.astro", "lang.prisma")
+  end
+  if p.backend then
+    add("lang.java", "lang.kotlin", "lang.go", "lang.python", "lang.sql", "lang.docker", "lang.clangd", "lang.cmake")
+    -- rustaceanvim falla si no hay toolchain: solo con rustup/cargo instalados
+    if M.executable("rust-analyzer") or M.executable("cargo") then
+      add("lang.rust")
+    end
+  end
+  if p.mobile then
+    add("lang.kotlin", "lang.java") -- Android (Flutter/Swift se configuran en plugins/mobile.lua)
+  end
+  if p.data then
+    add("lang.python", "lang.sql")
+  end
+  if p.devops then
+    add("lang.docker", "lang.terraform", "lang.helm")
+    if not M.is_win then
+      add("lang.ansible") -- ansible no corre nativo en Windows
+    end
+  end
+  if p.extra then
+    add("lang.php", "lang.dotnet", "lang.ruby", "lang.elixir", "lang.scala", "lang.r", "lang.julia", "lang.tex")
+  end
+  if p.ai then
+    if s.ai.claudecode then
+      add("ai.claudecode")
+    end
+    if s.ai.copilot then
+      add("ai.copilot-native")
+    end
+    if s.ai.avante then
+      add("ai.avante")
+    end
+  end
+
+  local seen, specs = {}, {}
+  for _, extra in ipairs(list) do
+    if not seen[extra] then
+      seen[extra] = true
+      specs[#specs + 1] = { import = "lazyvim.plugins.extras." .. extra }
+    end
+  end
+  return specs
+end
+
+return M

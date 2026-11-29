@@ -1,0 +1,3 @@
+# ── data: motores y herramientas de datos (los paquetes Python van con uv) ──
+brew "duckdb"
+brew "sqlite"

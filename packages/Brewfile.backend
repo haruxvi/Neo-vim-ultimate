@@ -1,0 +1,9 @@
+# ── backend: Java/Spring (JDK vía mise), Go, Rust, bases de datos, APIs ──
+brew "rustup"
+brew "kotlin"
+brew "sqlite"
+brew "duckdb"
+brew "libpq"
+brew "grpcurl"
+brew "hurl"
+brew "protobuf"

@@ -1,0 +1,33 @@
+# ── Neon Vim Ultimate · Ghostty (macOS / Linux) ───────────────────────────
+# Docs: https://ghostty.org/docs/config  ·  recargar: cmd/ctrl+shift+,
+theme = neon-osaka
+
+font-family = "BlexMono Nerd Font"
+font-family = "JetBrainsMono Nerd Font"
+font-size = 14
+adjust-cell-height = 2
+
+background-opacity = 0.85
+background-blur-radius = 20
+window-padding-x = 8
+window-padding-y = 8
+window-padding-balance = true
+window-save-state = always
+
+cursor-style = block
+cursor-style-blink = true
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+confirm-close-surface = false
+
+# Alt como Meta (Neovim, Herdr, fish) y sin flechas con alt reservadas
+macos-option-as-alt = left
+keybind = alt+left=unbind
+keybind = alt+right=unbind
+
+desktop-notifications = true
+bell-features = no-system
+shell-integration-features = ssh-env,ssh-terminfo
+
+# Arrancar directo en Herdr (descomenta si lo quieres como "shell" principal)
+# command = herdr

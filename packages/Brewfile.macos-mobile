@@ -1,0 +1,7 @@
+# ── solo macOS: iOS / Flutter / React Native ──
+brew "watchman"
+brew "cocoapods"
+brew "xcbeautify"
+brew "xcode-build-server"
+brew "swiftformat"
+cask "flutter"

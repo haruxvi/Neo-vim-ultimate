@@ -1,0 +1,26 @@
+# Neon Osaka para yazi
+[mgr]
+cwd = { fg = "#32b9aa" }
+hovered = { fg = "#031219", bg = "#32b9aa" }
+preview_hovered = { underline = true }
+find_keyword = { fg = "#d49a0a", bold = true }
+find_position = { fg = "#f8579a", bold = true }
+marker_selected = { fg = "#94b109", bg = "#94b109" }
+marker_copied = { fg = "#d49a0a", bg = "#d49a0a" }
+marker_cut = { fg = "#f86265", bg = "#f86265" }
+border_style = { fg = "#0b3a47" }
+
+[mode]
+normal_main = { fg = "#031219", bg = "#32b9aa", bold = true }
+normal_alt = { fg = "#32b9aa", bg = "#0b3a47" }
+select_main = { fg = "#031219", bg = "#8987d3", bold = true }
+select_alt = { fg = "#8987d3", bg = "#0b3a47" }
+unset_main = { fg = "#031219", bg = "#f8579a", bold = true }
+unset_alt = { fg = "#f8579a", bg = "#0b3a47" }
+
+[status]
+perm_type = { fg = "#529ef9" }
+perm_read = { fg = "#d49a0a" }
+perm_write = { fg = "#f86265" }
+perm_exec = { fg = "#94b109" }
+perm_sep = { fg = "#6e8b95" }

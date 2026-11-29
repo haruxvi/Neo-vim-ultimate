@@ -1,0 +1,5 @@
+--theme="Solarized (dark)"
+--style="numbers,changes,header,grid"
+--italic-text=always
+--map-syntax "*.http:HTTP Request Response"
+--map-syntax ".env*:Bourne Again Shell (bash)"

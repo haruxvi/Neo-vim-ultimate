@@ -1,0 +1,17 @@
+# Neon Vim Ultimate
+*.bak-*
+.DS_Store
+Thumbs.db
+# Neovim (lazy-lock.json y lazyvim.json SÍ se versionan)
+config/nvim/.luarc.json
+config/nvim/spell/*.spl
+# Herdr runtime (por si alguien enlaza la carpeta completa)
+config/herdr/*.sock
+config/herdr/state*
+config/herdr/*.log
+# Ajustes locales que no deben subirse
+config/tmux/local.conf
+**/profile.local.ps1
+
+# Estado local de plugins de agentes
+.anchor/

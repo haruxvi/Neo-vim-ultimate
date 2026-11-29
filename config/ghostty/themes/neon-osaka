@@ -1,0 +1,24 @@
+# Neon Osaka — Solarized Osaka "vivid" (misma transformación que solarized-osaka.nvim
+# style = "vivid", basada en el tema de Ghostty de craftzdog). Neovim y la terminal coinciden.
+palette = 0=#002831
+palette = 1=#f86265
+palette = 2=#94b109
+palette = 3=#d49a0a
+palette = 4=#529ef9
+palette = 5=#f8579a
+palette = 6=#32b9aa
+palette = 7=#f0ebdc
+palette = 8=#6e8b95
+palette = 9=#fb5c41
+palette = 10=#a3c41a
+palette = 11=#e6ae2a
+palette = 12=#73b3ff
+palette = 13=#8987d3
+palette = 14=#5fd4c6
+palette = 15=#fdf7e7
+background = #031219
+foreground = #91a8aa
+cursor-color = #32b9aa
+cursor-text = #002831
+selection-background = #0b3a47
+selection-foreground = #c7d6d6

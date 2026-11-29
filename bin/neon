@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# neon — utilidades de Neon Vim Ultimate (macOS / Linux / WSL)
+#   neon update     git pull + re-enlazar + sincronizar Neovim
+#   neon sync       plugins + LSPs (Mason) + parsers (Treesitter)
+#   neon doctor     revisa herramientas, versiones y fuentes
+#   neon settings   edita ~/.config/neon/settings.json (perfiles, IA, UI)
+#   neon install    re-ejecuta el instalador completo (acepta sus opciones)
+set -euo pipefail
+
+self="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")"
+NEON_HOME="${NEON_HOME:-$(cd "$(dirname "$self")/.." && pwd)}"
+SETTINGS="$HOME/.config/neon/settings.json"
+c_cyan=$'\e[36m' c_grn=$'\e[32m' c_red=$'\e[31m' c_yel=$'\e[33m' c_rst=$'\e[0m'
+
+sync_nvim() {
+  nvim --headless -c "lua dofile([[$NEON_HOME/scripts/nvim-bootstrap.lua]])" </dev/null
+}
+
+doctor() {
+  printf '%sNeon Vim Ultimate%s · %s\n\n' "$c_cyan" "$c_rst" "$NEON_HOME"
+  local t v
+  for t in nvim git gh herdr tmux fish zsh starship lazygit lazydocker lazysql yazi rg fd fzf bat eza zoxide delta \
+    tree-sitter node npm uv python3 java mvn gradle go cargo kotlin flutter dart sqlite3 duckdb docker \
+    claude codex gemini opencode engram gentle-ai nmap trivy gitleaks; do
+    if command -v "$t" >/dev/null 2>&1; then
+      v="$("$t" --version 2>/dev/null </dev/null | head -1 | cut -c1-60 || true)"
+      printf '  %s✔%s %-12s %s\n' "$c_grn" "$c_rst" "$t" "$v"
+    else
+      printf '  %s·%s %-12s %s\n' "$c_yel" "$c_rst" "$t" "(no instalado)"
+    fi
+  done
+  echo
+  if command -v fc-list >/dev/null 2>&1; then
+    fc-list | grep -qi "BlexMono Nerd" && printf '  %s✔%s fuente BlexMono Nerd Font\n' "$c_grn" "$c_rst" ||
+      printf '  %s✘%s fuente BlexMono Nerd Font no encontrada\n' "$c_red" "$c_rst"
+  fi
+  local venv="${XDG_DATA_HOME:-$HOME/.local/share}/neon/venv/bin/python"
+  [[ -x $venv ]] && printf '  %s✔%s venv python3 de Neovim\n' "$c_grn" "$c_rst" || printf '  %s✘%s venv python3 de Neovim (corre: neon install --no-nvim-sync)\n' "$c_red" "$c_rst"
+  [[ -f $SETTINGS ]] && printf '  %s✔%s ajustes: %s\n' "$c_grn" "$c_rst" "$SETTINGS"
+  echo
+  echo "Dentro de Neovim: :LazyHealth  ·  :checkhealth  ·  :Mason"
+}
+
+case "${1:-help}" in
+  update)
+    git -C "$NEON_HOME" pull --ff-only
+    bash "$NEON_HOME/install.sh" --link-only
+    sync_nvim
+    ;;
+  sync) sync_nvim ;;
+  doctor) doctor ;;
+  settings) "${EDITOR:-nvim}" "$SETTINGS" ;;
+  install) shift; bash "$NEON_HOME/install.sh" "$@" ;;
+  *) sed -n '2,7p' "$self" | sed 's/^# \{0,1\}//' ;;
+esac

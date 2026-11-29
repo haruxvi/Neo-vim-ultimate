@@ -1,0 +1,4 @@
+# ── IA agéntica: orquestación y memoria para agentes (Herdr va en core) ──
+tap "gentleman-programming/tap"
+brew "gentleman-programming/tap/engram"
+brew "gentleman-programming/tap/gentle-ai"

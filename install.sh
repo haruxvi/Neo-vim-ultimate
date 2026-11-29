@@ -1,0 +1,471 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+#  Neon Vim Ultimate · instalador para macOS, Linux y WSL
+#
+#  curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.sh | bash
+#  ./install.sh --profiles web,backend,data --yes
+#
+#  Perfiles: web backend mobile data devops ai security extra   (o "all")
+#  Opciones: --yes  --no-packages  --no-gui  --no-nvim-sync  --link-only
+#            --shell fish|zsh|bash|keep  --dir RUTA  --help
+# ─────────────────────────────────────────────────────────────────────────────
+set -Eeuo pipefail
+
+NEON_REPO="${NEON_REPO:-https://github.com/haruxvi/Neo-vim-ultimate.git}"
+NEON_BRANCH="${NEON_BRANCH:-main}"
+NEON_DIR="${NEON_DIR:-$HOME/.neon-vim}"
+ALL_PROFILES="web backend mobile data devops ai security extra"
+DEFAULT_PROFILES="web backend mobile data devops ai security"
+ORIG_ARGS=("$@")
+
+PROFILES=""
+PROFILES_EXPLICIT=0
+ASSUME_YES=0
+DO_PACKAGES=1
+DO_GUI=1
+DO_SYNC=1
+LINK_ONLY=0
+LOGIN_SHELL=""
+TS="$(date +%Y%m%d-%H%M%S)"
+
+c_cyan=$'\e[36m' c_mag=$'\e[35m' c_yel=$'\e[33m' c_red=$'\e[31m' c_grn=$'\e[32m' c_dim=$'\e[2m' c_rst=$'\e[0m'
+info() { printf '%s▸%s %s\n' "$c_cyan" "$c_rst" "$*"; }
+ok() { printf '%s✔%s %s\n' "$c_grn" "$c_rst" "$*"; }
+warn() { printf '%s!%s %s\n' "$c_yel" "$c_rst" "$*" >&2; }
+die() { printf '%s✘%s %s\n' "$c_red" "$c_rst" "$*" >&2; exit 1; }
+step() { printf '\n%s━━ %s %s\n' "$c_mag" "$*" "$c_rst"; }
+has() { command -v "$1" >/dev/null 2>&1; }
+
+usage() {
+  sed -n '2,13p' "${BASH_SOURCE[0]:-$0}" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --profiles) PROFILES="${2:-}"; PROFILES_EXPLICIT=1; shift 2 ;;
+    --profiles=*) PROFILES="${1#*=}"; PROFILES_EXPLICIT=1; shift ;;
+    -y | --yes) ASSUME_YES=1; shift ;;
+    --no-packages) DO_PACKAGES=0; shift ;;
+    --no-gui) DO_GUI=0; shift ;;
+    --no-nvim-sync) DO_SYNC=0; shift ;;
+    --link-only) LINK_ONLY=1; DO_PACKAGES=0; DO_SYNC=0; shift ;;
+    --shell) LOGIN_SHELL="${2:-}"; shift 2 ;;
+    --dir) NEON_DIR="${2:-}"; shift 2 ;;
+    -h | --help) usage; exit 0 ;;
+    *) die "Opción desconocida: $1 (usa --help)" ;;
+  esac
+done
+
+# ── Prompts (funcionan también con curl | bash) ───────────────────────────────
+TTY=/dev/tty
+can_prompt() { [[ $ASSUME_YES -eq 0 ]] && { : >"$TTY"; } 2>/dev/null; }
+ask() {
+  local q="$1" def="${2:-y}" ans hint="S/n"
+  [[ $def == n ]] && hint="s/N"
+  if ! can_prompt; then [[ $def == y ]]; return; fi
+  printf '%s?%s %s [%s] ' "$c_yel" "$c_rst" "$q" "$hint" >"$TTY"
+  read -r ans <"$TTY" || ans=""
+  ans="${ans:-$def}"
+  [[ $ans =~ ^[sSyY] ]]
+}
+
+# ── Sistema ───────────────────────────────────────────────────────────────────
+OS="$(uname -s)"
+ARCH="$(uname -m)"
+IS_WSL=0
+DISTRO=""
+case "$OS" in
+  Darwin) OS=macos ;;
+  Linux)
+    OS=linux
+    grep -qi microsoft /proc/version 2>/dev/null && IS_WSL=1
+    [[ -r /etc/os-release ]] && DISTRO="$(. /etc/os-release && echo "${ID:-}")"
+    ;;
+  *) die "Sistema no soportado: $OS. En Windows usa install.ps1" ;;
+esac
+[[ $IS_WSL -eq 1 ]] && DO_GUI=0
+
+SUDO=""
+if [[ $EUID -ne 0 ]] && has sudo; then SUDO="sudo"; fi
+
+PKG=""
+if [[ $OS == linux ]]; then
+  if has apt-get; then PKG=apt
+  elif has dnf; then PKG=dnf
+  elif has pacman; then PKG=pacman
+  elif has zypper; then PKG=zypper
+  fi
+fi
+
+linux_install() {
+  case "$PKG" in
+    apt) $SUDO apt-get update -qq && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@" ;;
+    dnf) $SUDO dnf install -y -q "$@" ;;
+    pacman) $SUDO pacman -Sy --needed --noconfirm "$@" ;;
+    zypper) $SUDO zypper --non-interactive install "$@" ;;
+    *) warn "No reconozco el gestor de paquetes; instala a mano: $*"; return 1 ;;
+  esac
+}
+
+base_prereqs() {
+  step "Prerrequisitos del sistema"
+  if [[ $OS == macos ]]; then
+    if ! xcode-select -p >/dev/null 2>&1; then
+      info "Instalando Xcode Command Line Tools (acepta el diálogo)..."
+      xcode-select --install || true
+      until xcode-select -p >/dev/null 2>&1; do sleep 5; done
+    fi
+    ok "Xcode CLT"
+    return
+  fi
+  [[ -n ${NEON_PREREQS_DONE:-} ]] && return 0
+  case "$PKG" in
+    apt) linux_install build-essential curl git file procps unzip zip xz-utils ca-certificates fontconfig zsh || warn "apt falló" ;;
+    dnf) $SUDO dnf group install -y development-tools >/dev/null 2>&1 || true
+         linux_install gcc gcc-c++ make curl git file procps-ng unzip zip xz ca-certificates fontconfig zsh || warn "dnf falló" ;;
+    pacman) linux_install base-devel curl git file procps-ng unzip zip xz ca-certificates fontconfig zsh || warn "pacman falló" ;;
+    zypper) $SUDO zypper --non-interactive install -t pattern devel_basis || true
+            linux_install curl git file procps unzip zip xz ca-certificates fontconfig zsh || warn "zypper falló" ;;
+    *) warn "Gestor de paquetes desconocido: asegúrate de tener git, curl, gcc y make" ;;
+  esac
+  export NEON_PREREQS_DONE=1
+  ok "Paquetes base"
+}
+
+# ── Repo ──────────────────────────────────────────────────────────────────────
+SCRIPT_DIR=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+if [[ -n $SCRIPT_DIR && -d "$SCRIPT_DIR/config/nvim" ]]; then
+  NEON_HOME="$SCRIPT_DIR"
+else
+  [[ $DO_PACKAGES -eq 1 ]] && base_prereqs
+  has git || die "Necesito git para clonar el repo"
+  if [[ -d "$NEON_DIR/.git" ]]; then
+    info "Actualizando $NEON_DIR"
+    git -C "$NEON_DIR" pull --ff-only || warn "No pude actualizar (sigo con la copia local)"
+  else
+    info "Clonando $NEON_REPO → $NEON_DIR"
+    git clone --filter=blob:none -b "$NEON_BRANCH" "$NEON_REPO" "$NEON_DIR"
+  fi
+  exec bash "$NEON_DIR/install.sh" ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}
+fi
+export NEON_HOME
+
+# ── Perfiles ──────────────────────────────────────────────────────────────────
+choose_profiles() {
+  if [[ -n $PROFILES ]]; then
+    [[ $PROFILES == all ]] && PROFILES="$ALL_PROFILES"
+    PROFILES="${PROFILES//,/ }"
+    return
+  fi
+  PROFILES="$DEFAULT_PROFILES"
+  if can_prompt; then
+    cat >"$TTY" <<EOF
+
+${c_cyan}Perfiles disponibles${c_rst}
+  web       TS/JS, React, Vue, Svelte, Angular, Astro, Tailwind, Prisma
+  backend   Java/Spring Boot, Kotlin, Go, Rust, Python, C/C++, SQL, Docker, REST
+  mobile    React Native, Flutter/Dart, Kotlin/Compose, Swift/iOS (macOS)
+  data      Python + Jupyter (molten/jupytext), pandas/polars/sklearn, DuckDB, VisiData
+  devops    Terraform, Kubernetes, Helm, Ansible
+  ai        Claude Code, Codex, Gemini CLI, OpenCode, Herdr, engram, gentle-ai
+  security  nmap, wireshark/tshark, mtr, trivy, gitleaks, age, sops, mitmproxy
+  extra     PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX
+${c_dim}Enter = ${DEFAULT_PROFILES}${c_rst}
+EOF
+    printf '%s?%s Perfiles (ej: web,backend,ai | all): ' "$c_yel" "$c_rst" >"$TTY"
+    local ans=""
+    read -r ans <"$TTY" || true
+    if [[ -n $ans ]]; then
+      PROFILES_EXPLICIT=1
+      [[ $ans == all ]] && PROFILES="$ALL_PROFILES" || PROFILES="${ans//,/ }"
+    fi
+  fi
+}
+has_profile() { [[ " $PROFILES " == *" $1 "* ]]; }
+
+# ── Homebrew ──────────────────────────────────────────────────────────────────
+load_brew() {
+  local b
+  for b in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew "$HOME/.linuxbrew/bin/brew"; do
+    if [[ -x $b ]]; then eval "$("$b" shellenv)"; return 0; fi
+  done
+  return 1
+}
+
+ensure_brew() {
+  has brew || load_brew || true
+  if ! has brew; then
+    step "Homebrew"
+    [[ -n $SUDO ]] && { $SUDO -v || die "Se necesita sudo para instalar Homebrew"; }
+    NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    load_brew || die "Homebrew no quedó disponible"
+  fi
+  export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ANALYTICS=1
+  ok "Homebrew $(brew --version | head -1 | awk '{print $2}')"
+}
+
+bundle() {
+  local file="$NEON_HOME/packages/$1"
+  [[ -f $file ]] || return 0
+  info "brew bundle ($1)"
+  brew bundle --file="$file" --no-upgrade || warn "Algunos paquetes de $1 fallaron (continúo)"
+}
+
+install_packages() {
+  ensure_brew
+  step "Paquetes (Homebrew)"
+  bundle Brewfile.core
+  [[ $OS == macos && $DO_GUI -eq 1 ]] && bundle Brewfile.macos
+  has_profile web && { brew install pnpm >/dev/null 2>&1 || true; brew install oven-sh/bun/bun >/dev/null 2>&1 || true; }
+  has_profile backend && { bundle Brewfile.backend; brew install go >/dev/null 2>&1 || warn "go"; }
+  has_profile data && bundle Brewfile.data
+  [[ $OS == macos ]] && has_profile data && bundle Brewfile.macos-data
+  has_profile devops && bundle Brewfile.devops
+  has_profile ai && bundle Brewfile.ai
+  has_profile security && bundle Brewfile.security
+  [[ $OS == macos ]] && has_profile mobile && bundle Brewfile.macos-mobile
+  if has_profile extra; then
+    brew install php composer ruby elixir r julia dotnet >/dev/null 2>&1 || warn "Algún paquete de 'extra' falló"
+  fi
+  ok "Paquetes instalados"
+}
+
+install_runtimes() {
+  step "Runtimes (mise / rustup / flutter)"
+  if has mise && { has_profile backend || has_profile mobile; }; then
+    mise use -g --yes java@temurin-21 maven@latest gradle@latest || warn "mise: java/maven/gradle"
+    ok "JDK 21 (Temurin) + Maven + Gradle vía mise"
+  fi
+  if has_profile backend && ! has rustup && ! [[ -x "$HOME/.cargo/bin/rustup" ]]; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile default || warn "rustup"
+  fi
+  if has_profile backend && [[ -x "$HOME/.cargo/bin/rustup" ]]; then
+    "$HOME/.cargo/bin/rustup" component add rust-analyzer rust-src >/dev/null 2>&1 && ok "Rust + rust-analyzer" || warn "rust-analyzer"
+  fi
+  if has_profile mobile && [[ $OS == linux ]] && ! has flutter; then
+    local fl="$HOME/.local/share/flutter"
+    if [[ ! -d $fl ]]; then
+      info "Clonando Flutter stable (~1 GB)..."
+      git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$fl" || warn "flutter"
+    fi
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$fl/bin/flutter" "$HOME/.local/bin/flutter"
+    ln -sf "$fl/bin/dart" "$HOME/.local/bin/dart"
+  fi
+  if [[ $OS == macos ]] && has_profile mobile && [[ $DO_GUI -eq 1 ]]; then
+    if [[ ! -d "/Applications/Android Studio.app" ]] && ask "¿Instalar Android Studio (SDK + emulador, ~3 GB)?" n; then
+      brew install --cask android-studio || warn "android-studio"
+    fi
+  fi
+}
+
+install_python() {
+  has uv || { warn "uv no está instalado; omito entornos Python"; return 0; }
+  step "Python (uv): provider de Neovim + kernel de datos"
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}/neon"
+  mkdir -p "$data"
+  uv venv --allow-existing --python 3.12 "$data/venv" >/dev/null
+  uv pip install --python "$data/venv/bin/python" -q pynvim jupyter_client ipykernel jupytext nbformat pyperclip pillow requests websocket-client
+  ok "venv de Neovim: $data/venv"
+  if has_profile data; then
+    uv venv --allow-existing --python 3.12 "$data/ds" >/dev/null
+    uv pip install --python "$data/ds/bin/python" -q ipykernel ipython ipywidgets pandas numpy scipy matplotlib seaborn \
+      scikit-learn statsmodels polars pyarrow duckdb openpyxl plotly tqdm
+    "$data/ds/bin/python" -m ipykernel install --user --name neon-ds --display-name "Python (Neon DS)" >/dev/null
+    uv tool install -q jupyterlab || true
+    uv tool install -q visidata || true
+    uv tool install -q harlequin || true
+    ok "Kernel Jupyter 'neon-ds' + JupyterLab + VisiData + Harlequin"
+  fi
+}
+
+install_ai() {
+  has_profile ai || return 0
+  step "IA agéntica"
+  if ! has claude; then
+    info "Instalando Claude Code (instalador oficial)"
+    curl -fsSL https://claude.ai/install.sh | bash || warn "Claude Code"
+  fi
+  if has npm; then
+    npm install -g --silent @openai/codex @google/gemini-cli opencode-ai >/dev/null 2>&1 || warn "npm: codex/gemini/opencode"
+  fi
+  if has herdr && ask "¿Instalar integraciones de Herdr (hooks de estado/sesión) para los agentes detectados?" y; then
+    local a
+    for a in claude codex opencode; do
+      has "$a" && { herdr integration install "$a" >/dev/null 2>&1 && ok "herdr ↔ $a" || warn "herdr integration $a"; }
+    done
+  fi
+  ok "Agentes: claude, codex, gemini, opencode · orquestador: herdr"
+}
+
+install_fonts_linux() {
+  [[ $OS == linux && $IS_WSL -eq 0 && $DO_GUI -eq 1 ]] || return 0
+  local dir="$HOME/.local/share/fonts/NerdFonts"
+  if compgen -G "$dir/BlexMono*" >/dev/null; then return 0; fi
+  step "Nerd Fonts"
+  mkdir -p "$dir"
+  local tmp f
+  tmp="$(mktemp -d)"
+  for f in IBMPlexMono JetBrainsMono NerdFontsSymbolsOnly; do
+    curl -fsSL -o "$tmp/$f.tar.xz" "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/$f.tar.xz" &&
+      tar -xJf "$tmp/$f.tar.xz" -C "$dir" || warn "fuente $f"
+  done
+  rm -rf "$tmp"
+  has fc-cache && fc-cache -f "$dir" >/dev/null
+  ok "BlexMono / JetBrainsMono Nerd Font"
+}
+
+install_ghostty_linux() {
+  [[ $OS == linux && $DO_GUI -eq 1 ]] || return 0
+  has ghostty && return 0
+  step "Ghostty"
+  case "$DISTRO" in
+    arch | endeavouros | manjaro | cachyos) linux_install ghostty || warn "ghostty" ;;
+    fedora) { $SUDO dnf copr enable -y scottames/ghostty && $SUDO dnf install -y ghostty; } || warn "ghostty" ;;
+    opensuse*) linux_install ghostty || warn "ghostty" ;;
+    *) if has snap; then $SUDO snap install ghostty --classic || warn "ghostty"; else
+         warn "Instala Ghostty a mano: https://ghostty.org/docs/install/binary (o usa WezTerm)"; fi ;;
+  esac
+}
+
+# ── Enlaces ───────────────────────────────────────────────────────────────────
+link() {
+  local src="$1" dst="$2"
+  mkdir -p "$(dirname "$dst")"
+  if [[ -L $dst ]]; then
+    [[ "$(readlink "$dst")" == "$src" ]] && return 0
+    rm -f "$dst"
+  elif [[ -e $dst ]]; then
+    mv "$dst" "$dst.bak-$TS"
+    warn "Respaldo: $dst.bak-$TS"
+  fi
+  ln -s "$src" "$dst"
+  ok "${dst/#$HOME/~}"
+}
+
+append_once() {
+  local file="$1" line="$2"
+  touch "$file"
+  grep -qF "# neon-vim-ultimate" "$file" || printf '\n%s  # neon-vim-ultimate\n' "$line" >>"$file"
+}
+
+link_configs() {
+  step "Enlazando configuraciones"
+  local C="$NEON_HOME/config" X="${XDG_CONFIG_HOME:-$HOME/.config}"
+  if [[ -e "$X/nvim" && ! -L "$X/nvim" ]]; then
+    local d
+    for d in "${XDG_DATA_HOME:-$HOME/.local/share}/nvim" "${XDG_STATE_HOME:-$HOME/.local/state}/nvim" "${XDG_CACHE_HOME:-$HOME/.cache}/nvim"; do
+      [[ -e $d ]] && mv "$d" "$d.bak-$TS" && warn "Respaldo: $d.bak-$TS"
+    done
+  fi
+  link "$C/nvim" "$X/nvim"
+  link "$C/ghostty/config" "$X/ghostty/config"
+  link "$C/ghostty/themes/neon-osaka" "$X/ghostty/themes/neon-osaka"
+  link "$C/wezterm/wezterm.lua" "$X/wezterm/wezterm.lua"
+  link "$C/tmux/tmux.conf" "$X/tmux/tmux.conf"
+  link "$C/starship/starship.toml" "$X/starship.toml"
+  link "$C/lazygit/config.yml" "$X/lazygit/config.yml"
+  [[ $OS == macos ]] && link "$C/lazygit/config.yml" "$HOME/Library/Application Support/lazygit/config.yml"
+  link "$C/yazi/yazi.toml" "$X/yazi/yazi.toml"
+  link "$C/yazi/theme.toml" "$X/yazi/theme.toml"
+  link "$C/bat/config" "$X/bat/config"
+  link "$C/herdr/config.toml" "$X/herdr/config.toml"
+  link "$C/herdr/scripts" "$X/herdr/scripts"
+  link "$C/fish/neon.fish" "$X/fish/conf.d/neon.fish"
+  local f
+  for f in "$NEON_HOME"/bin/*; do
+    [[ $f == *.ps1 ]] && continue
+    chmod +x "$f"
+    link "$f" "$HOME/.local/bin/$(basename "$f")"
+  done
+  append_once "$HOME/.zshrc" "[ -r \"$C/zsh/neon.zsh\" ] && source \"$C/zsh/neon.zsh\""
+  append_once "$HOME/.bashrc" "[ -r \"$C/bash/neon.bash\" ] && source \"$C/bash/neon.bash\""
+  if has git && ! git config --global --get-all include.path 2>/dev/null | grep -qF "$C/git/neon.gitconfig"; then
+    git config --global --add include.path "$C/git/neon.gitconfig"
+    ok ".gitconfig incluye neon.gitconfig (delta, alias)"
+  fi
+  has bat && bat cache --build >/dev/null 2>&1 || true
+}
+
+write_settings() {
+  local file="$HOME/.config/neon/settings.json" first=1 p
+  mkdir -p "$(dirname "$file")"
+  if [[ -f $file && $PROFILES_EXPLICIT -eq 0 ]]; then
+    ok "Conservo tus ajustes: ${file/#$HOME/~}"
+    return
+  fi
+  local profiles=""
+  for p in web backend mobile data devops ai extra; do
+    [[ $first -eq 1 ]] && first=0 || profiles+=", "
+    profiles+="\"$p\": $(has_profile "$p" && echo true || echo false)"
+  done
+  if [[ -f $file ]] && has jq; then
+    jq ".profiles = {${profiles}}" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+  else
+    printf '{\n  "profiles": { %s }\n}\n' "$profiles" >"$file"
+  fi
+  ok "Perfiles guardados en ${file/#$HOME/~}"
+}
+
+maybe_chsh() {
+  local target="$LOGIN_SHELL"
+  if [[ -z $target ]] && can_prompt && has fish && [[ "${SHELL:-}" != *fish ]]; then
+    ask "¿Usar fish como shell por defecto (como craftzdog)?" n && target=fish
+  fi
+  [[ -z $target || $target == keep ]] && return 0
+  local path
+  path="$(command -v "$target")" || { warn "$target no está instalado"; return 0; }
+  grep -qxF "$path" /etc/shells 2>/dev/null || echo "$path" | $SUDO tee -a /etc/shells >/dev/null
+  chsh -s "$path" && ok "Shell por defecto: $target (abre una terminal nueva)" || warn "chsh falló"
+}
+
+nvim_sync() {
+  load_brew || true
+  export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+  has mise && eval "$(mise activate bash --shims)" || true
+  has nvim || { warn "nvim no está en el PATH; omito la sincronización"; return 0; }
+  step "Neovim: plugins, LSPs y parsers (la primera vez tarda varios minutos)"
+  nvim --headless -c "lua dofile([[$NEON_HOME/scripts/nvim-bootstrap.lua]])" </dev/null ||
+    warn "Bootstrap de Neovim con errores (reintenta: neon sync)"
+}
+
+summary() {
+  cat <<EOF
+
+${c_mag}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${c_rst}
+${c_cyan}  Neon Vim Ultimate listo${c_rst}  (${OS}$([[ $IS_WSL -eq 1 ]] && echo " · WSL"), perfiles: ${PROFILES})
+${c_mag}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${c_rst}
+  1. Abre Ghostty o WezTerm (fuente: BlexMono Nerd Font)
+  2. ${c_cyan}herdr${c_rst}          → workspace de agentes (prefix ctrl+b, ayuda prefix+?)
+  3. ${c_cyan}nvim${c_rst}           → :LazyHealth para revisar, <leader>? atajos
+  4. ${c_cyan}claude${c_rst}         → inicia sesión; en Herdr usa /ide para conectarlo a Neovim
+  5. ${c_cyan}gh auth login${c_rst}  → para Octo (PRs en Neovim) y gitlinker
+  Actualizar: ${c_cyan}neon update${c_rst} · Diagnóstico: ${c_cyan}neon doctor${c_rst} · Ajustes: ~/.config/neon/settings.json
+EOF
+}
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+main() {
+  printf '%s\n' "${c_cyan}Neon Vim Ultimate${c_rst} · ${OS}/${ARCH}${DISTRO:+ · $DISTRO}${c_dim} · repo: $NEON_HOME${c_rst}"
+  choose_profiles
+  info "Perfiles: $PROFILES"
+  if [[ $DO_PACKAGES -eq 1 ]]; then
+    base_prereqs
+    install_packages
+    install_runtimes
+    install_fonts_linux
+    install_ghostty_linux
+    install_python
+    install_ai
+  fi
+  link_configs
+  write_settings
+  [[ $LINK_ONLY -eq 0 ]] && maybe_chsh
+  [[ $DO_SYNC -eq 1 ]] && nvim_sync
+  summary
+}
+
+main

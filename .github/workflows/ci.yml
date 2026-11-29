@@ -1,0 +1,82 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # lunes: detecta roturas por updates de plugins/paquetes
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -S warning install.sh bin/neon bin/ide
+      - name: bash -n
+        run: for f in install.sh bin/neon bin/ide config/bash/neon.bash; do bash -n "$f"; done
+      - name: PowerShell parse
+        shell: pwsh
+        run: |
+          $bad = 0
+          foreach ($f in 'install.ps1', 'bin/neon.ps1', 'config/powershell/profile.ps1') {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "$f L$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
+          }
+          exit $bad
+      - name: stylua
+        uses: JohnnyMorganz/stylua-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          version: latest
+          args: --check --config-path config/nvim/.stylua.toml config/nvim scripts
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke:
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar (Unix, perfil mínimo)
+        if: runner.os != 'Windows'
+        run: bash install.sh --profiles none --yes --no-gui
+      - name: Instalar (Windows, perfil mínimo)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./install.ps1 -Profiles none -Yes -SkipAgentIntegrations
+      - name: Chequeo headless de Neovim (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          NEON_CHECK_OUT=report.txt nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])" </dev/null
+          cat report.txt
+          ! grep -q '^ERRORES' report.txt
+      - name: Chequeo headless de Neovim (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:Path = "$HOME\scoop\shims;$env:Path"
+          $env:NEON_CHECK_OUT = 'report.txt'
+          $null | nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])"
+          Get-Content report.txt
+          if (Select-String -Path report.txt -Pattern '^ERRORES' -Quiet) { exit 1 }

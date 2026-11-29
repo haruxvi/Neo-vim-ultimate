@@ -1,0 +1,47 @@
+# ── Neon Vim Ultimate · bash (Linux / WSL / Git Bash) ─────────────────────
+# Se carga desde ~/.bashrc con: source "<repo>/config/bash/neon.bash"
+[[ $- == *i* ]] || return 0
+
+export EDITOR=nvim VISUAL=nvim XDG_CONFIG_HOME="$HOME/.config"
+NEON_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
+export NEON_HOME
+
+for brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew "$HOME/.linuxbrew/bin/brew"; do
+  [[ -x $brew ]] && { eval "$($brew shellenv)"; break; }
+done
+for p in "$NEON_HOME/bin" "$HOME/.bun/bin" "$HOME/.cargo/bin" "$HOME/go/bin" "$HOME/bin" "$HOME/.local/bin"; do
+  [[ -d $p && ":$PATH:" != *":$p:"* ]] && PATH="$p:$PATH"
+done
+export PATH
+
+HISTSIZE=100000; HISTFILESIZE=100000; HISTCONTROL=ignoreboth:erasedups
+shopt -s histappend checkwinsize autocd 2>/dev/null
+
+command -v mise >/dev/null && eval "$(mise activate bash)"
+command -v zoxide >/dev/null && eval "$(zoxide init bash)"
+command -v starship >/dev/null && eval "$(starship init bash)"
+command -v fzf >/dev/null && eval "$(fzf --bash 2>/dev/null)"
+command -v direnv >/dev/null && eval "$(direnv hook bash)"
+
+export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
+export FZF_DEFAULT_OPTS='--height 45% --layout=reverse --border rounded --info inline --color=bg+:#0b3a47,fg:#91a8aa,fg+:#fdf7e7,hl:#f8579a,hl+:#f8579a,info:#d49a0a,prompt:#32b9aa,pointer:#f8579a,marker:#94b109,spinner:#529ef9,header:#8987d3,border:#0b3a47'
+
+if command -v eza >/dev/null; then
+  alias ls='eza --icons=auto --group-directories-first'
+  alias ll='eza -l --icons=auto --git --group-directories-first'
+  alias la='eza -la --icons=auto --git --group-directories-first'
+  alias lt='eza --tree --level=2 --icons=auto'
+fi
+command -v bat >/dev/null && alias cat='bat --paging=never'
+alias g=git lg=lazygit ld=lazydocker v=nvim vim=nvim h=herdr
+
+y() {
+  local tmp cwd
+  tmp="$(mktemp -t "yazi-cwd.XXXXXX")"
+  yazi "$@" --cwd-file="$tmp"
+  IFS= read -r -d '' cwd < "$tmp"
+  if [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then builtin cd -- "$cwd" || return; fi
+  rm -f -- "$tmp"
+}
+
+[[ -r "$HOME/.config/neon/local.bash" ]] && source "$HOME/.config/neon/local.bash"
