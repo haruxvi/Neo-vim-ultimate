@@ -74,6 +74,24 @@ type = "pane"
 description = "lazydocker"
 command = 'node "$HOME/.config/herdr/scripts/neon-herdr.mjs" lazydocker'
 
+# Navegador a elección acoplado (como Wave): dev server, URL o búsqueda → neon web
+[[keys.command]]
+key = "prefix+shift+o"
+type = "popup"
+description = "Navegador acoplado (dev server / URL)"
+command = 'node "$HOME/.config/herdr/scripts/neon-herdr.mjs" web'
+width = "70%"
+height = "50%"
+
+# Teléfono acoplado junto al código: emulador Android, simulador iOS o teléfono real
+[[keys.command]]
+key = "prefix+m"
+type = "popup"
+description = "Teléfono acoplado (emulador / simulador)"
+command = 'node "$HOME/.config/herdr/scripts/neon-herdr.mjs" phone'
+width = "70%"
+height = "50%"
+
 [[keys.command]]
 key = "prefix+t"
 type = "popup"

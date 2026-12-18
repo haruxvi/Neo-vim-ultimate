@@ -65,6 +65,9 @@ Se suman a los de [LazyVim](https://www.lazyvim.org/keymaps). Donde chocan, gana
 | `]h` / `[h` | hunk siguiente / anterior |
 | `<leader>ghs` / `<leader>ghr` | stage / reset del hunk |
 | `<leader>gi` / `<leader>gp` | issues / PRs de GitHub (octo, requiere `gh auth login`) |
+| `<leader>gxo` `<leader>gxt` `<leader>gxb` `<leader>gx0` | conflicto de merge bajo el cursor: quedarse con el actual · el entrante · ambos · ninguno (aparecen en archivos con conflictos, como en VS Code) |
+| `]x` / `[x` | conflicto siguiente / anterior (en archivos con conflictos) |
+| `<leader>gxl` / `<leader>gxr` | archivos en conflicto (quickfix) / releer los conflictos del archivo |
 
 ## IA y agentes
 
@@ -117,6 +120,47 @@ Con Claude Code corriendo en un panel de Herdr, escribe `/ide` y conéctalo a Ne
 | `<leader>Xb` `<leader>Xr` `<leader>Xt` | Xcode: build · build & run · tests (macOS) |
 | `<leader>Xd` | elegir simulador iOS |
 
+## Navegador acoplado (estilo Wave / VS Code)
+
+| Atajo | Acción |
+|---|---|
+| `<leader>Wo` | abrir la URL bajo el cursor o la selección, o preguntar (URL, puerto como `5173`, archivo o búsqueda) |
+| `<leader>Wb` | abrir con otro navegador (Brave, Chrome, Edge, Vivaldi, Opera, Firefox, LibreWolf, Zen, Mullvad, Tor, Safari...) |
+| `<leader>WB` | elegir el navegador por defecto (se guarda en `settings.json`) |
+| `<leader>Wd` | dev servers escuchando en localhost (con su `<title>`) |
+| `<leader>Wp` | vista previa en vivo: Markdown (markdown-preview) o HTML/SVG/AsciiDoc (live-preview) |
+| `<leader>Ws` | buscar en la web la palabra o la selección (con el lenguaje del archivo) |
+| `<leader>Wt` | navegador dentro de la terminal (carbonyl, browsh, w3m o lynx) |
+| `<leader>Wx` | cerrar el navegador acoplado y devolver la terminal a su tamaño |
+| `gx` | abrir el enlace bajo el cursor (con tu navegador si elegiste uno) |
+
+## Teléfono acoplado (Android e iOS)
+
+| Atajo | Acción |
+|---|---|
+| `<leader>Me` | arrancar un emulador Android o simulador iOS y dejarlo al lado del código |
+| `<leader>Mm` | reflejar un Android real (USB o Wi-Fi) con scrcpy |
+| `<leader>Mr` | correr la app del proyecto en el teléfono (Flutter, Expo, React Native, Android, KMP, Capacitor) |
+| `<leader>Ml` | logs del teléfono (logcat / simulador) |
+| `<leader>Ms` | captura de pantalla a `./screenshots/` |
+| `<leader>Mx` | cerrar el teléfono acoplado |
+
+## Teclas de VS Code
+
+| Tecla | Acción |
+|---|---|
+| `Ctrl+P` | abrir archivo (Quick Open) |
+| `F5` / `Shift+F5` | depurar: iniciar o continuar / detener |
+| `F9` | breakpoint |
+| `F10` / `F11` / `Shift+F11` | paso por encima / entrar / salir (en Windows Terminal `F11` es pantalla completa: usa `<leader>di`) |
+| `Ctrl+F5` | ejecutar una tarea sin depurar (overseer) |
+| `F2` | renombrar símbolo (con vista previa) |
+| `F12` / `Shift+F12` | ir a la definición / referencias |
+| `Ctrl+clic` | ir a la definición |
+| clic derecho | menú con definición, referencias, renombrar, acción de código, formatear, `@mención` y navegador |
+| `<leader>;` | breadcrumbs: saltar a un símbolo de la barra superior |
+| `<leader>cs` | outline de símbolos |
+
 ## Data science (`\` = localleader)
 
 | Atajo | Acción |
@@ -143,6 +187,7 @@ Con Claude Code corriendo en un panel de Herdr, escribe `/ide` y conéctalo a Ne
 | `f` | yazi lateral (toggle) | `i` | layout IDE |
 | `s` | lazysql | `d` | lazydocker |
 | `t` | terminal popup | `u` | ir a un agente o terminal |
+| `shift+o` | navegador acoplado (dev server o URL) | `m` | teléfono acoplado (emulador o simulador) |
 | `c` | nueva tab | `n` / `p` | tab siguiente / anterior |
 | `v` · `\|` | split a la derecha | `-` · `_` | split abajo |
 | `h j k l` | moverse entre paneles | `;` | último panel |

@@ -35,7 +35,8 @@
   br = branch
   ci = commit
   amend = commit --amend --no-edit
-  lg = log --graph --pretty=format:'%C(#f8579a)%h%Creset %C(#32b9aa)%ad%Creset %s %C(#d49a0a)%d%Creset %C(#6e8b95)<%an>%Creset' --date=short
+  # entre comillas dobles: sin ellas git trata cada "#" de los colores como comentario
+  lg = "log --graph --pretty=format:'%C(#f8579a)%h%Creset %C(#32b9aa)%ad%Creset %s %C(#d49a0a)%d%Creset %C(#6e8b95)<%an>%Creset' --date=short"
   last = log -1 HEAD --stat
   undo = reset --soft HEAD~1
   wta = worktree add

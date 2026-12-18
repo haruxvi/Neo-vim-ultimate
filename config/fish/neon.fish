@@ -105,3 +105,13 @@ function cpwd --description "Copiar pwd al portapapeles"
     end
     echo "Copiado: "(pwd)
 end
+
+# Navegador a elección acoplado (web 5173 · web -b librewolf docs.rs · web --close) y
+# teléfono junto al código (phone · phone mirror · phone run · phone stop)
+function web --description "Navegador acoplado junto a la terminal (neon web)"
+    neon web $argv
+end
+
+function phone --description "Emulador/teléfono acoplado junto al código (neon phone)"
+    neon phone $argv
+end

@@ -94,7 +94,9 @@ local function all_cells()
 end
 
 local function molten_ready()
-  if vim.fn.exists("*MoltenEvaluateRange") == 0 then
+  -- Las funciones de un remote plugin se definen al primer uso (FuncUndefined), así que
+  -- exists("*MoltenEvaluateRange") da 0 aunque todo esté bien: se mira el comando.
+  if vim.fn.exists(":MoltenEvaluateLine") ~= 2 then
     vim.notify(
       "molten-nvim no está cargado. Ejecuta :MoltenInit (y :UpdateRemotePlugins si es la primera vez).",
       vim.log.levels.WARN
@@ -104,13 +106,144 @@ local function molten_ready()
   return true
 end
 
+-- Si se evalúa antes de que el kernel esté listo, la salida se pierde: al conectarse,
+-- molten vacía el canal IOPub (jupyter_client.wait_for_ready) y con él la salida de la
+-- celda. Por eso las celdas esperan al evento MoltenKernelReady, como hace el propio
+-- molten cuando inicia un kernel desde su prompt.
+M.ready = {} ---@type table<string, boolean> kernel_id -> listo
+local pending = {} ---@type {buf: integer, s: integer, e: integer}[]
+local pending_timer ---@type uv.uv_timer_t?
+
+local function running(buf_only)
+  local ok, ks = pcall(vim.fn.MoltenRunningKernels, buf_only)
+  return ok and type(ks) == "table" and ks or {}
+end
+
+--- ¿Están listos los kernels del buffer actual? Sin kernel también vale: molten pregunta
+--- cuál iniciar y espera solo a que esté listo.
+local function kernels_ready()
+  for _, id in ipairs(running(true)) do
+    if not M.ready[id] then
+      return false
+    end
+  end
+  return true
+end
+
+local function stop_timer()
+  if pending_timer then
+    pending_timer:stop()
+    pending_timer:close()
+    pending_timer = nil
+  end
+end
+
+local function flush()
+  local rest = {}
+  for _, job in ipairs(pending) do
+    local win = vim.api.nvim_buf_is_valid(job.buf) and vim.fn.bufwinid(job.buf) or -1
+    if job.buf == vim.api.nvim_get_current_buf() then
+      win = vim.api.nvim_get_current_win()
+    end
+    if win == -1 then
+      vim.notify("Celda pendiente descartada: su buffer ya no está visible", vim.log.levels.WARN)
+    else
+      local done = false
+      vim.api.nvim_win_call(win, function()
+        if kernels_ready() then
+          done = true
+          vim.fn.MoltenEvaluateRange(job.s, job.e)
+        end
+      end)
+      if not done then
+        rest[#rest + 1] = job
+      end
+    end
+  end
+  pending = rest
+  if #pending == 0 then
+    stop_timer()
+  end
+end
+
+--- Registra los eventos de molten. Se llama desde el `init` del plugin para no perderse
+--- ningún MoltenKernelReady aunque este módulo se use más tarde.
+function M.setup()
+  if M._did_setup then
+    return
+  end
+  M._did_setup = true
+  local group = vim.api.nvim_create_augroup("neon_notebook", { clear = true })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "MoltenKernelReady",
+    callback = function(ev)
+      local id = type(ev.data) == "table" and ev.data.kernel_id or nil
+      if id then
+        M.ready[id] = true
+      end
+      vim.schedule(flush) -- fuera de la llamada RPC de molten
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    group = group,
+    pattern = "MoltenDeinitPost",
+    callback = function()
+      -- molten borra el kernel de su lista después de este evento
+      vim.schedule(function()
+        local alive = {}
+        for _, id in ipairs(running(false)) do
+          alive[id] = true
+        end
+        for id in pairs(M.ready) do
+          if not alive[id] then
+            M.ready[id] = nil
+          end
+        end
+      end)
+    end,
+  })
+end
+
 local function eval_range(s, e)
   if not (s and e) or e < s then
     return vim.notify("No hay celda bajo el cursor", vim.log.levels.WARN)
   end
-  if molten_ready() then
-    vim.fn.MoltenEvaluateRange(s, e)
+  if not molten_ready() then
+    return
   end
+  if kernels_ready() then
+    return vim.fn.MoltenEvaluateRange(s, e)
+  end
+  if #pending == 0 then
+    vim.notify("El kernel está arrancando: la celda se ejecuta apenas esté listo", vim.log.levels.INFO)
+  end
+  pending[#pending + 1] = { buf = vim.api.nvim_get_current_buf(), s = s, e = e }
+  if not pending_timer then
+    pending_timer = assert(vim.uv.new_timer())
+    pending_timer:start(
+      120000,
+      0,
+      vim.schedule_wrap(function()
+        stop_timer()
+        if #pending > 0 then
+          pending = {}
+          vim.notify(
+            "El kernel no quedó listo en 2 minutos: se descartaron las celdas pendientes (revisa :MoltenInfo)",
+            vim.log.levels.WARN
+          )
+        end
+      end)
+    )
+  end
+end
+
+--- Reinicia el kernel del buffer (sus celdas vuelven a esperar a que esté listo)
+function M.restart()
+  for _, id in ipairs(running(true)) do
+    M.ready[id] = nil
+  end
+  vim.cmd("MoltenRestart!")
 end
 
 function M.run_cell()

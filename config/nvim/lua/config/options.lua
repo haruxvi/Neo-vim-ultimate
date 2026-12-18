@@ -42,7 +42,9 @@ opt.timeoutlen = 400
 opt.exrc = true -- carga .nvim.lua confiable del proyecto
 opt.iskeyword:append("-")
 opt.path:append("**")
-opt.wildignore:append({ "*/node_modules/*", "*.o", "*.obj", "*.pyc", "*.class", "*.jar" })
+-- Sin *.jar ni *.class: wildignore también filtra expand()/glob() y rompería jdtls
+-- (lombok.jar, bundles de debug/test) y Spring Boot LS.
+opt.wildignore:append({ "*/node_modules/*", "*.o", "*.obj", "*.pyc" })
 opt.fillchars:append({ diff = "╱" })
 opt.mouse = "a"
 opt.guicursor =
@@ -61,7 +63,16 @@ if vim.fn.isdirectory(neon.paths.venv_bin) == 1 then
   vim.env.PATH = vim.env.PATH .. sep .. neon.paths.venv_bin
 end
 
--- Windows: PowerShell 7 como shell (:!, terminales, overseer)
-if neon.is_win and vim.fn.executable("pwsh") == 1 then
-  LazyVim.terminal.setup("pwsh")
+-- Windows: PowerShell 7 como shell (:!, terminales, overseer).
+-- El pwsh de la Microsoft Store es un alias de 0 bytes en WindowsApps: executable() no lo
+-- detecta, pero Neovim sí puede ejecutarlo. Se busca también ahí.
+if neon.is_win then
+  local store_pwsh = vim.fs.joinpath(vim.env.LOCALAPPDATA or "", "Microsoft", "WindowsApps", "pwsh.exe")
+  local has_pwsh = vim.fn.executable("pwsh") == 1 or vim.uv.fs_lstat(store_pwsh) ~= nil
+  if has_pwsh or vim.fn.executable("powershell") == 1 then
+    LazyVim.terminal.setup("pwsh") -- flags de PowerShell (UTF-8, redirecciones)
+    if has_pwsh then
+      vim.o.shell = "pwsh"
+    end
+  end
 end

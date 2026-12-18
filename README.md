@@ -11,7 +11,8 @@
 
 **Neovim + terminal + agentes de IA. Un solo setup para macOS, Linux y Windows.**
 
-Estética *Solarized Osaka* de craftzdog · base LazyVim · Herdr + Claude Code · backend, móvil, web y data science
+Estética *Solarized Osaka* de craftzdog · base LazyVim · Herdr + Claude Code · backend, móvil, web y data science ·
+navegador a elección y teléfono acoplados junto al código
 
 </div>
 
@@ -59,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/insta
 Qué hace, en orden:
 
 1. Instala los paquetes con **Homebrew** (macOS y Linux) o **Scoop** (Windows, sin permisos de admin).
-2. Instala los runtimes: JDK 21, Maven y Gradle con **mise**; Rust con rustup; Flutter; Python con **uv**.
+2. Instala los runtimes: JDK 25 y 21, Maven y Gradle con **mise** (Scoop en Windows); Rust con rustup; Flutter; Python con **uv**.
 3. Crea un venv para Neovim (pynvim y Jupyter) y un kernel de datos llamado `neon-ds`.
 4. Instala los agentes: Claude Code, Codex, Gemini CLI, OpenCode y **Herdr**.
 5. Enlaza las configuraciones. Lo que ya existía se respalda como `*.bak-<fecha>`. En tu `.zshrc`, `$PROFILE` y `.gitconfig` solo agrega una línea, sin reemplazar nada.
@@ -79,9 +80,9 @@ Qué hace, en orden:
 
 | Perfil | Neovim | Terminal |
 |---|---|---|
-| `web` | vtsls, ESLint, Prettier, Tailwind, Vue, Svelte, Angular, Astro, Prisma, Emmet, HTML/CSS | node, pnpm, bun |
-| `backend` | **Java + Spring Boot** (jdtls, Lombok, debug, tests, Spring Boot LS), Kotlin, Go, Rust, Python, C/C++, CMake, SQL (dadbod), Docker, APIs REST/GraphQL (Hurl) | JDK 21, Maven, Gradle, Go, Rust, SQLite, DuckDB, psql, grpcurl, hurl |
-| `mobile` | **Flutter** (flutter-tools), **Kotlin/Jetpack Compose**, Java Android, **React Native** (TS + NativeWind), **Swift** (sourcekit + xcodebuild.nvim en macOS) | Flutter, adb, watchman, CocoaPods |
+| `web` | vtsls, ESLint, Prettier, Tailwind, Vue, Svelte, Angular, Astro, Prisma, Emmet, HTML/CSS, vista previa en vivo | node, pnpm, bun, carbonyl (navegador en la terminal; macOS/Linux) |
+| `backend` | **Java + Spring Boot** (jdtls, Lombok, debug, tests, Spring Boot LS), Kotlin, Go, Rust, Python, C/C++, CMake, SQL (dadbod), Docker, APIs REST/GraphQL (Hurl) | JDK 25 + 21, Maven, Gradle, Go, Rust, SQLite, DuckDB, psql, grpcurl, hurl |
+| `mobile` | **Flutter** (flutter-tools), **Kotlin/Jetpack Compose**, Java Android, **React Native** (TS + NativeWind), **Swift** (sourcekit + xcodebuild.nvim en macOS), teléfono acoplado | Flutter, adb, **scrcpy**, watchman, CocoaPods |
 | `data` | **Jupyter en Neovim** (molten), `.ipynb` editables (jupytext), celdas `# %%` como en Spyder, REPL IPython, Quarto, CSV como tabla | kernel `neon-ds` (pandas, polars, numpy, sklearn, seaborn...), JupyterLab, VisiData, Harlequin, DuckDB |
 | `devops` | Docker, Terraform, Helm, Ansible, YAML/K8s | terraform, kubectl, helm, k9s, dive |
 | `ai` | claudecode.nvim, sidekick.nvim, envío a agentes de Herdr | Claude Code, Codex, Gemini CLI, OpenCode, Herdr, engram, gentle-ai |
@@ -97,9 +98,13 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
   "osaka_style": "vivid",
   "transparent": true,
   "ai": { "claudecode": true, "sidekick": true, "copilot": false, "avante": false },
-  "ui": { "discipline": true, "smear_cursor": false, "treesitter_context": true }
+  "ui": { "discipline": true, "smear_cursor": false, "treesitter_context": true, "breadcrumbs": true },
+  "browser": { "default": "auto", "side": "right", "width": 40, "tile": true, "profile": "neon", "gx": "tab" },
+  "mobile": { "side": "right", "tile": true, "top": true, "android": "scrcpy" }
 }
 ```
+
+`browser.default` acepta `auto` (el del sistema) o `brave`, `chrome`, `chromium`, `edge`, `vivaldi`, `opera`, `operagx`, `arc`, `thorium`, `firefox`, `firefox-dev`, `librewolf`, `zen`, `floorp`, `waterfox`, `mullvad`, `tor`, `safari`, `orion`, `carbonyl`, `browsh`, `w3m` o `lynx`. También lo puedes cambiar con `neon web --default <id>` o `<leader>WB`.
 
 ## El flujo de trabajo
 
@@ -124,6 +129,58 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
 5. Para que varios agentes trabajen en paralelo sin pisarse, usa `wt feature/login`: crea un worktree y entra a él. También puedes usar `prefix+shift+g` en Herdr.
 6. Revisa lo que hicieron los agentes con `<leader>gd` (overlay de diff), `<leader>gv` (diff estilo VS Code) y `;g` (lazygit).
 7. `aic` genera el mensaje de commit con Claude Code a partir de lo que está en stage.
+8. Mira el resultado sin salir del flujo: `<leader>Wd` abre tu dev server en el navegador acoplado y `<leader>Me` deja el teléfono al lado del código.
+
+## Navegador, teléfono e IDE (lo que hace un VS Code)
+
+Una terminal no puede meter dentro una ventana gráfica (Wave lo logra porque es una app Electron). Neon hace lo mismo que se ve en los videos de VS Code con el simulador al lado: abre **ventanas reales pegadas a un costado de la pantalla** y achica la terminal para que el código quede al lado. `neon web --close` o `neon phone stop` las cierran y devuelven la terminal a su tamaño.
+
+### Navegador a elección (como el bloque web de Wave)
+
+```bash
+web 5173                         # tu dev server (puerto, localhost:3000/api, archivo o URL)
+web -b librewolf docs.rs         # con otro navegador
+web -b tor check.torproject.org  # Tor Browser, Mullvad, Brave --tor, ventanas privadas (--private)
+web "como usar useEffect"        # búsqueda (DuckDuckGo, configurable)
+web --list · web --servers       # navegadores instalados · dev servers escuchando en localhost
+web --close                      # cerrar el acoplado y restaurar la terminal
+```
+
+- Detecta **Brave, Chrome, Chromium, Edge, Vivaldi, Opera / GX, Arc, Thorium, Firefox (y Developer Edition), LibreWolf, Zen, Floorp, Waterfox, Mullvad Browser, Tor Browser, Safari y Orion**. Usa los que tengas instalados, con el del sistema por defecto. También funcionan **carbonyl** (Chromium completo dentro de la terminal), browsh, w3m y lynx: se abren en un panel de Herdr, tmux, WezTerm o kitty.
+- Los navegadores Chromium se abren con un **perfil de desarrollo aislado**: tu sesión personal queda aparte, y una segunda URL entra como pestaña en la misma ventana. Con `--profile default` usan tu perfil. Firefox, LibreWolf, Zen y similares abren una ventana nueva de tu perfil.
+- En Neovim: `<leader>Wo` abre la URL bajo el cursor (o pregunta), `<leader>Wd` lista los dev servers con su `<title>` (Vite, Next, Angular, Spring...), `<leader>Wp` hace la **vista previa en vivo** de HTML, Markdown y SVG, `<leader>Ws` busca la palabra en la web, `<leader>Wt` usa el navegador de terminal. En Herdr es `prefix+shift+o`.
+
+### Teléfono junto al código (Android e iOS)
+
+```bash
+phone                 # elegir emulador Android, simulador iOS o teléfono conectado y acoplarlo
+phone mirror          # reflejar tu Android real (USB o Wi-Fi) con scrcpy
+phone run             # compilar y correr la app del proyecto en ese teléfono
+phone logs · phone shot · phone stop
+```
+
+- **Android**: el emulador arranca sin ventana y **scrcpy** muestra solo el teléfono, siempre visible y acoplado. Con el mouse lo controlas como una pantalla táctil, y sirve igual para un teléfono real. Necesitas un AVD creado en Android Studio (Device Manager). scrcpy y adb los instala el perfil `mobile`. Con `--window` se usa la ventana propia del emulador.
+- **iOS** (macOS): arranca el simulador de Xcode y lo pega al costado.
+- `phone run` detecta **Flutter, Expo, React Native, Android nativo / Jetpack Compose, Kotlin Multiplatform y Capacitor**. En Neovim: `<leader>Me` teléfono, `<leader>Mr` correr (Flutter usa flutter-tools con hot reload), `<leader>Ml` logs, `<leader>Ms` captura, `<leader>Mx` cerrar. En Herdr es `prefix+m`.
+
+### De VS Code a Neon
+
+| VS Code | Neon |
+|---|---|
+| Ctrl+P · Ctrl+Shift+P · Ctrl+Shift+F | `Ctrl+P` o `;f` · `<leader>sC` o `:` · `;r` |
+| F5 · F9 · F10 · F11 · Shift+F11 · Shift+F5 | iguales (depurador DAP) · `Ctrl+F5` ejecuta una tarea sin depurar |
+| F2 · F12 · Shift+F12 · Ctrl+clic | renombrar · definición · referencias · definición |
+| Clic derecho | menú con definición, referencias, renombrar, acción de código, formatear, copiar `@mención` y abrir en el navegador |
+| Breadcrumbs · Outline · Code lens | barra superior (dropbar, `<leader>;`) · `<leader>cs` · activos |
+| Problems · Testing · Terminal | `<leader>xx` · `<leader>t` · `Ctrl+/` |
+| Source Control · Merge conflicts | `;g`, `<leader>gv` · *actual / entrante / ambos* con `<leader>gxo` `gxt` `gxb` `gx0` |
+| Live Server · Simple Browser · emulador | `<leader>Wp` · `<leader>Wo` · `<leader>Me` |
+| Extensiones · Settings | `:Lazy`, `:Mason`, `:LazyExtras` · `neon settings` |
+
+Límites honestos:
+- En **GNOME o KDE con Wayland** las apps no pueden mover ventanas de otras. La ventana se abre y la acoplas con `Super+→`. En Hyprland, sway, i3 o niri el gestor la pone al lado solo, y en X11 se usa xdotool.
+- En **macOS**, Chromium y Safari se acoplan sin permisos. Firefox y sus derivados, Orion, el simulador de iOS y achicar la terminal necesitan permiso de *Accesibilidad* para tu terminal.
+- **Tor Browser** no abre `localhost`, por diseño: todo pasa por Tor.
 
 ## Atajos esenciales
 
@@ -143,6 +200,8 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
 | `<leader>gd` | overlay de diff | | `<leader>gv` | diff view |
 | `<leader>D` | bases de datos (dadbod) | | `<leader>Rs` | enviar request (archivos `.hurl`) |
 | `\c` | ejecutar celda Jupyter | | `\mi` | iniciar kernel |
+| `<leader>Wo` / `<leader>Wd` | navegador acoplado / dev servers | | `<leader>Me` | teléfono junto al código |
+| `Ctrl+P` · `F12` · `F2` | abrir archivo · definición · renombrar | | `F5` `F9` `F10` `F11` | depurar como en VS Code |
 
 **Herdr** (prefix `ctrl+b`): `g` lazygit · `e` nvim · `f` yazi lateral · `i` layout IDE · `s` lazysql · `d` lazydocker · `t` terminal popup · `u` ir a agente o sesión · `v` / `-` splits · `h j k l` moverse entre paneles · `z` zoom · `q` detach · `?` ayuda.
 
@@ -151,7 +210,7 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
 | Stack | LSP / herramientas | Debug | Tests |
 |---|---|---|---|
 | Java / Spring Boot | jdtls + Lombok, Spring Boot LS (completado de `application.yml`, beans), organize imports, extract method | java-debug | java-test (`<leader>t`) |
-| Kotlin / Jetpack Compose | kotlin-language-server, ktlint | kotlin-debug-adapter | neotest |
+| Kotlin / Jetpack Compose | kotlin-lsp (oficial de JetBrains), ktlint | kotlin-debug-adapter | neotest |
 | TypeScript / React / RN | vtsls, ESLint, Prettier, Tailwind (NativeWind) | js-debug-adapter | neotest |
 | Flutter / Dart | dartls vía flutter-tools (hot reload, dispositivos, DevTools) | Dart DAP | neotest-dart |
 | Swift / iOS | sourcekit-lsp, xcodebuild.nvim (build, run, simuladores) | xcodebuild | xcodebuild |
@@ -177,7 +236,7 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
 - **tmux**: queda para servidores y SSH. Usa el mismo prefix (`C-b`), atajos tipo vim, popups para lazygit, yazi y sesiones, y passthrough de imágenes.
 - **Shells**: fish, zsh y bash en Unix; PowerShell 7 en Windows con Terminal-Icons, PSReadLine y PSFzf. Todas usan el mismo prompt de **Starship**, más zoxide, fzf, atuin, eza y bat.
 - **CLI modernas**: ripgrep, fd, fzf, bat, eza, zoxide, delta, lazygit, lazydocker, lazysql, yazi, btop, glow, tealdeer, xh, dust, duf, hyperfine, tokei, fastfetch, gh, jq y yq.
-- **Funciones**: `y` (yazi y se queda en la carpeta donde saliste), `aic` (commit con IA), `wt` (worktree para un agente), `cpwd` (copia el directorio actual), `ide` (layout de trabajo).
+- **Funciones**: `y` (yazi y se queda en la carpeta donde saliste), `aic` (commit con IA), `wt` (worktree para un agente), `cpwd` (copia el directorio actual), `web` (navegador acoplado), `phone` (teléfono acoplado), `ide` (layout de trabajo).
 
 ## Mantenimiento
 
@@ -185,7 +244,9 @@ Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia
 neon update     # git pull, re-enlaza y sincroniza Neovim
 neon sync       # plugins, LSPs y parsers
 neon doctor     # revisa herramientas, fuentes y el venv
-neon settings   # edita perfiles, IA y UI
+neon settings   # edita perfiles, IA, UI, navegador y teléfono
+neon web --help # navegador acoplado (alias: web)
+neon phone help # teléfono acoplado (alias: phone)
 ```
 
 Para tus ajustes personales sin tocar el repo: `~/.config/fish/conf.d/zz-local.fish`, `~/.config/neon/local.zsh`, `~/.config/neon/profile.local.ps1` y `~/.config/tmux/local.conf`.
@@ -195,12 +256,14 @@ Para tus ajustes personales sin tocar el repo: `~/.config/fish/conf.d/zz-local.f
 ```
 install.sh · install.ps1           instaladores (Unix / Windows)
 bin/                               neon, neon.ps1, ide
+lib/                               neon-web.mjs (navegador), neon-mobile.mjs (teléfono), neon-dock.mjs/.ps1 (acoplar ventanas)
 packages/Brewfile.*                paquetes por perfil (Homebrew)
-scripts/nvim-bootstrap.lua         instala Mason y Treesitter sin abrir la UI
+scripts/nvim-bootstrap.lua         instala Mason y Treesitter sin abrir la UI (y repara instalaciones cortadas)
+tests/                             suite de Neovim + pruebas de shell/terminal para Windows y Unix
 config/
   nvim/                            LazyVim + capa Neon
-    lua/neon/                      ajustes, perfiles, agentes/Herdr, celdas Jupyter, cowboy
-    lua/plugins/                   ui, editor, lsp, ai, backend, mobile, data, tools
+    lua/neon/                      ajustes, perfiles, agentes/Herdr, celdas Jupyter, navegador, teléfono, conflictos, cowboy
+    lua/plugins/                   ui, editor, lsp, ai, backend, mobile, data, tools, ide
   ghostty/ wezterm/ windows-terminal/
   herdr/                           config Unix/Windows y scripts Node multiplataforma
   tmux/ fish/ zsh/ bash/ powershell/ starship/
@@ -213,9 +276,26 @@ AGENTS.md                          guía para que tu agente de IA modifique este
 
 - **Los íconos se ven como cuadrados**: elige *BlexMono Nerd Font* en tu terminal.
 - **Treesitter no compila en Windows**: hace falta `gcc` (lo instala Scoop) y el CLI `tree-sitter`. Revisa con `neon doctor` y luego corre `:TSUpdate`.
-- **jdtls no arranca**: necesita Java 21 o superior en el `PATH` o en `JAVA_HOME`. `java -version` debe responder.
+- **jdtls no arranca**: el servidor necesita Java 25 para ejecutarse (tus proyectos pueden usar 17 o 21: se registran como *runtimes*). Revisa que `java -version` responda 25, o instala Temurin 25.
 - **molten dice "No such kernel"**: corre `neon sync`, que registra los remote plugins, y elige `neon-ds` en `\mi`.
 - **Claude no aparece conectado**: en el panel de Claude escribe `/ide` y elige *Neovim*.
+- **Windows dice "An Application Control policy has blocked this file"** (o "bloqueado por la directiva de Device Guard"): es Smart App Control, que bloquea binarios sin firma ni reputación. `neon sync` recompila los parsers bloqueados, y el binario nuevo suele pasar. Si bloquea un formateador como `gofumpt`, Neon lo omite y formatea Go con `goimports`. También puede bloquear herramientas compiladas en tu equipo, como `gopls` (el LSP de Go) o `lazygit`. Smart App Control no permite excepciones por programa. Puedes convivir con esos bloqueos o desactivarlo en *Seguridad de Windows → Control de aplicaciones*. Revisa antes cómo funciona en tu versión de Windows: en muchas, volver a activarlo exige reinstalar.
+- **El navegador o el teléfono se abren pero no se acoplan**: en macOS, dale permiso de *Accesibilidad* a tu terminal. En Wayland (GNOME/KDE) acóplalo con `Super+→`. En X11 instala `xdotool` y `wmctrl`.
+
+## Pruebas
+
+El repo trae más de 100 casos de uso real que el CI corre en Ubuntu, macOS y Windows. Abren proyectos de ejemplo y verifican que cada LSP detecte errores de verdad, que formateen y linteen, los atajos, Jupyter de punta a punta, Herdr con un agente simulado y la idempotencia de los instaladores.
+
+```bash
+nvim --headless -c "lua dofile([[tests/nvim/neon_spec.lua]])" </dev/null   # Neovim (todos los SO)
+bash tests/unix.sh                                                        # shells, tmux, git, Herdr (macOS/Linux)
+```
+
+```powershell
+pwsh -File tests\windows.ps1                                              # PowerShell, terminal, CLI, Herdr, instalador
+```
+
+`NEON_TEST_FILTER=java` corre solo los casos que coinciden (`java|kotlin` para varios) y `NEON_TEST_FAST=1` omite los servidores lentos (jdtls, Kotlin, Dart). En Windows, `NEON_TEST_GUI=1` agrega la prueba que abre Edge de verdad, lo acopla junto a una ventana de prueba y verifica las posiciones al píxel.
 
 ## Créditos
 

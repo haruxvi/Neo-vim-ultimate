@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Neon Vim Ultimate · acciones para atajos de Herdr (macOS / Linux / Windows).
-//   node neon-herdr.mjs <nvim|lazygit|lazysql|lazydocker|files|ide>
+//   node neon-herdr.mjs <nvim|lazygit|lazysql|lazydocker|files|ide|web|phone>
 // Herdr inyecta HERDR_BIN_PATH, HERDR_ACTIVE_PANE_ID y HERDR_ACTIVE_PANE_CWD a los comandos.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const WIN = process.platform === "win32";
 const HERDR = process.env.HERDR_BIN_PATH || "herdr";
@@ -82,9 +83,28 @@ function ideLayout() {
   herdr("pane", "run", active.pane_id, "nvim");
 }
 
+// Navegador y teléfono viven en <repo>/lib: esta carpeta de scripts es un enlace a
+// <repo>/config/herdr/scripts, así que se sube desde la ruta real.
+function neonLib(script) {
+  const real = realpathSync(fileURLToPath(import.meta.url));
+  return join(dirname(dirname(dirname(dirname(real)))), "lib", script);
+}
+
+// Popup interactivo: elegir dev server / URL (web) o emulador (phone) y acoplarlo
+function runLib(script, args) {
+  const res = spawnSync(process.execPath, [neonLib(script), ...args], { cwd: CWD, stdio: "inherit" });
+  process.exit(res.status ?? 0);
+}
+
 const action = process.argv[2];
 try {
   switch (action) {
+    case "web":
+      runLib("neon-web.mjs", ["--pick"]);
+      break;
+    case "phone":
+      runLib("neon-mobile.mjs", ["start"]);
+      break;
     case "nvim":
       runTui("nvim", [], gitRoot(CWD));
       break;
@@ -104,7 +124,7 @@ try {
       ideLayout();
       break;
     default:
-      console.error("uso: neon-herdr.mjs <nvim|lazygit|lazysql|lazydocker|files|ide>");
+      console.error("uso: neon-herdr.mjs <nvim|lazygit|lazysql|lazydocker|files|ide|web|phone>");
       process.exit(2);
   }
 } catch (err) {

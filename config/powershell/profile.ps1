@@ -66,10 +66,12 @@ Set-Alias -Name lg -Value lazygit
 Set-Alias -Name ld -Value lazydocker
 Set-Alias -Name h -Value herdr
 if (Test-Cmd eza) {
-  function Invoke-NeonLs { eza --icons=auto --group-directories-first @args }
-  function ll { eza -l --icons=auto --git --group-directories-first @args }
-  function la { eza -la --icons=auto --git --group-directories-first @args }
-  function lt { eza --tree --level=2 --icons=auto @args }
+  # eza sin rutas lee de stdin cuando no es una terminal (scripts): se pasa "." en ese caso
+  function Get-NeonPathArgs($a) { if (@($a | Where-Object { $_ -notlike '-*' }).Count -eq 0) { @($a) + '.' } else { @($a) } }
+  function Invoke-NeonLs { eza --icons=auto --group-directories-first @(Get-NeonPathArgs $args) }
+  function ll { eza -l --icons=auto --git --group-directories-first @(Get-NeonPathArgs $args) }
+  function la { eza -la --icons=auto --git --group-directories-first @(Get-NeonPathArgs $args) }
+  function lt { eza --tree --level=2 --icons=auto @(Get-NeonPathArgs $args) }
   Set-Alias -Name ls -Value Invoke-NeonLs -Option AllScope -Force
 }
 
@@ -111,6 +113,11 @@ function wt([string]$Branch, [string]$Base) {
 }
 
 function cpwd { (Get-Location).Path | Set-Clipboard; Write-Host "Copiado: $((Get-Location).Path)" }
+
+# Navegador a elección acoplado (web 5173 · web -b librewolf docs.rs · web --close) y
+# teléfono junto al código (phone · phone mirror · phone run · phone stop)
+function web { & (Join-Path $env:NEON_HOME 'bin\neon.ps1') web @args }
+function phone { & (Join-Path $env:NEON_HOME 'bin\neon.ps1') phone @args }
 
 $neonLocal = Join-Path $HOME '.config\neon\profile.local.ps1'
 if (Test-Path $neonLocal) { . $neonLocal }

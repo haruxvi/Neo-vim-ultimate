@@ -191,7 +191,7 @@ function Install-Packages {
   if (-not (Test-Cmd node)) { $core += 'nodejs-lts' }
   Install-ScoopApps 'core' $core
   if (Test-Profile 'web') { Install-ScoopApps 'web' @('pnpm', 'bun') }
-  if ((Test-Profile 'backend') -or (Test-Profile 'mobile')) { Install-ScoopApps 'java' @('java/temurin21-jdk', 'maven', 'gradle', 'kotlin') }
+  if ((Test-Profile 'backend') -or (Test-Profile 'mobile')) { Install-ScoopApps 'java' @('java/temurin21-jdk', 'java/temurin25-jdk', 'maven', 'gradle', 'kotlin') } # 25 al final: JAVA_HOME (jdtls lo necesita)
   if (Test-Profile 'backend') {
     Install-ScoopApps 'backend' @('go', 'sqlite', 'duckdb', 'grpcurl', 'protobuf', 'hurl', 'rustup-gnu')
     # Rust con toolchain GNU (usa el gcc de Scoop, sin Visual Studio) + rust-analyzer para Neovim
@@ -200,7 +200,8 @@ function Install-Packages {
       if ($LASTEXITCODE -eq 0) { Write-Ok 'Rust (GNU) + rust-analyzer' } else { Write-Warn 'rustup component add rust-analyzer' }
     }
   }
-  if (Test-Profile 'mobile') { Install-ScoopApps 'mobile' @('extras/flutter', 'adb') }
+  # scrcpy: el teléfono (emulador o real) acoplado junto al código → neon phone
+  if (Test-Profile 'mobile') { Install-ScoopApps 'mobile' @('extras/flutter', 'adb', 'scrcpy') }
   if (Test-Profile 'data') { Install-ScoopApps 'data' @('duckdb', 'sqlite', 'quarto') }
   if (Test-Profile 'devops') { Install-ScoopApps 'devops' @('terraform', 'kubectl', 'helm', 'k9s', 'dive') }
   if (Test-Profile 'security') { Install-ScoopApps 'security' @('nmap', 'extras/wireshark', 'gping', 'doggo', 'trivy', 'gitleaks', 'age', 'sops', 'openssl', 'mitmproxy') }
@@ -237,7 +238,10 @@ function Install-Python {
   New-Item -ItemType Directory -Force -Path $data | Out-Null
   $venv = Join-Path $data 'venv'
   uv venv --allow-existing --python 3.12 $venv *> $null
-  uv pip install --python (Join-Path $venv 'Scripts\python.exe') -q pynvim jupyter_client ipykernel jupytext nbformat pyperclip pillow requests websocket-client
+  $venvPy = Join-Path $venv 'Scripts\python.exe'
+  uv pip install --python $venvPy -q pynvim jupyter_client ipykernel jupytext nbformat pyperclip pillow requests websocket-client
+  # molten necesita que exista el runtime dir de Jupyter (no lo crea)
+  & $venvPy -c "import os; from jupyter_core.paths import jupyter_runtime_dir as d; os.makedirs(d(), exist_ok=True)" 2>$null
   Write-Ok "venv de Neovim: $venv"
   if (Test-Profile 'data') {
     $ds = Join-Path $data 'ds'

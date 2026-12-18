@@ -66,6 +66,12 @@ return {
         opts.routes,
         { filter = { event = "notify", find = "No information available" }, opts = { skip = true } }
       )
+      -- pyright/basedpyright avisan con nivel ERROR al abrir un segundo buffer sin nombre
+      -- (misma URI file:///): es inofensivo, el servidor solo ignora la copia
+      table.insert(opts.routes, {
+        filter = { event = "notify", find = "Received redundant open text document command" },
+        opts = { skip = true },
+      })
       table.insert(opts.routes, { filter = { event = "msg_show", find = "written" }, opts = { skip = true } })
       if vim.fn.executable("notify-send") == 1 then
         local focused = true

@@ -47,7 +47,15 @@ return {
         },
       })
       opts.inlay_hints = { enabled = true, exclude = { "vue", "java" } }
-      opts.codelens = { enabled = false }
+      -- Code lens (referencias, "run test", etc. como en VS Code). Neovim 0.12 los
+      -- refresca solo con vim.lsp.codelens.enable(); el refresh() que usa LazyVim quedó
+      -- obsoleto y avisa en cada buffer, así que ahí se apaga el de LazyVim.
+      if vim.lsp.codelens and vim.lsp.codelens.enable and vim.fn.has("nvim-0.12") == 1 then
+        opts.codelens = { enabled = false }
+        vim.lsp.codelens.enable(true)
+      else
+        opts.codelens = { enabled = true }
+      end
 
       opts.servers = opts.servers or {}
       if neon.has_profile("web") or neon.has_profile("mobile") then
@@ -60,6 +68,13 @@ return {
             less = { lint = { emptyRules = "ignore", unknownAtRules = "ignore" } },
           },
         })
+      end
+      -- Kotlin: servidor oficial de JetBrains (kotlin-lsp, trae su propio runtime).
+      -- kotlin-language-server (fwcd) está abandonado y se cae con los JDK actuales
+      -- (no entiende versiones como 25.0.5.1).
+      if opts.servers.kotlin_language_server ~= nil then
+        opts.servers.kotlin_language_server = { enabled = false }
+        opts.servers.kotlin_lsp = opts.servers.kotlin_lsp or {}
       end
       -- Swift / Objective-C: sourcekit-lsp viene con Xcode o el toolchain de swift.org
       if neon.has_profile("mobile") and vim.fn.executable("sourcekit-lsp") == 1 then
@@ -163,6 +178,36 @@ return {
       elseif vim.fn.executable("swiftformat") == 1 then
         opts.formatters_by_ft.swift = { "swiftformat" }
       end
+
+      -- Algunos sistemas bloquean binarios descargados (p. ej. Smart App Control de Windows
+      -- bloquea gofumpt.exe). Si un formateador no arranca, se omite con un solo aviso en vez
+      -- de un error en cada guardado (goimports sigue formateando Go).
+      local runnable = {}
+      local function can_run(name, probe_input)
+        if runnable[name] == nil then
+          local exe = vim.fn.exepath(name)
+          local okk, res = pcall(function()
+            return vim.system({ exe }, { stdin = probe_input, text = true }):wait(8000)
+          end)
+          runnable[name] = exe ~= "" and okk and res ~= nil and res.code == 0
+          if exe ~= "" and not runnable[name] then
+            vim.schedule(function()
+              vim.notify(
+                ("No se pudo ejecutar %s (¿bloqueado por el antivirus o Smart App Control?). Se omite."):format(name),
+                vim.log.levels.WARN,
+                { title = "Neon · formateo" }
+              )
+            end)
+          end
+        end
+        return runnable[name]
+      end
+      opts.formatters = opts.formatters or {}
+      opts.formatters.gofumpt = vim.tbl_extend("force", opts.formatters.gofumpt or {}, {
+        condition = function()
+          return can_run("gofumpt", "package main\n")
+        end,
+      })
     end,
   },
 }

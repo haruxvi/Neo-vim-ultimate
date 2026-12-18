@@ -5,8 +5,12 @@
     neon doctor     revisa herramientas, versiones y fuentes
     neon settings   edita ~/.config/neon/settings.json (perfiles, IA, UI)
     neon install    re-ejecuta el instalador completo (con opciones: & "$env:NEON_HOME\install.ps1" -Profiles ...)
+    neon web        navegador a elección acoplado junto a la terminal (neon web --help)
+    neon phone      emulador / simulador / teléfono acoplado junto al código (neon phone help)
 #>
-param([Parameter(Position = 0)][string]$Command = 'help')
+# Sin bloque param: así opciones como --browser llegan tal cual a los scripts de Node
+$Command = if ($args.Count -gt 0) { [string]$args[0] } else { 'help' }
+$Rest = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })
 
 $NeonHome = if ($env:NEON_HOME) { $env:NEON_HOME } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 $Settings = Join-Path $HOME '.config\neon\settings.json'
@@ -49,5 +53,7 @@ switch ($Command) {
   'doctor' { Invoke-Doctor }
   'settings' { nvim $Settings }
   'install' { & (Join-Path $NeonHome 'install.ps1') }
-  default { Get-Content $PSCommandPath -TotalCount 8 | Select-Object -Skip 1 | ForEach-Object { $_.TrimStart() } }
+  'web' { & node (Join-Path $NeonHome 'lib\neon-web.mjs') @Rest; exit $LASTEXITCODE }
+  { $_ -in 'phone', 'mobile' } { & node (Join-Path $NeonHome 'lib\neon-mobile.mjs') @Rest; exit $LASTEXITCODE }
+  default { Get-Content $PSCommandPath -TotalCount 10 | Select-Object -Skip 1 | ForEach-Object { $_.TrimStart() } }
 }

@@ -244,10 +244,42 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
       end
       rest = missing()
     end
+    -- c) instalados no siempre significa cargables: un binario a medio escribir o bloqueado
+    --    por Smart App Control (Windows) falla al cargarse. Se recompilan una vez.
+    local reasons = {}
+    local function broken()
+      local bad = {}
+      for _, lang in ipairs(wanted) do
+        if not vim.tbl_contains(rest, lang) then
+          local ok_add, res = pcall(vim.treesitter.language.add, lang)
+          if not ok_add or not res then
+            bad[#bad + 1] = lang
+            reasons[lang] = tostring(res)
+          end
+        end
+      end
+      return bad
+    end
+    local bad = broken()
+    if #bad > 0 then
+      log("Treesitter: no cargan, recompilando " .. table.concat(bad, ", "))
+      treesitter_cleanup(bad)
+      local ok_task, task = pcall(ts.install, bad, { summary = true, force = true })
+      if ok_task and task and task.wait then
+        pcall(task.wait, task, timeout_ms)
+      end
+      bad = broken()
+    end
+    for _, lang in ipairs(bad) do
+      if (reasons[lang] or ""):find("Application Control") then
+        log(("Treesitter: Windows (Smart App Control) bloquea el parser %s"):format(lang))
+      end
+    end
+    rest = vim.list_extend(rest, bad)
     if #rest > 0 then
-      log("Treesitter: faltan " .. table.concat(rest, ", ") .. " (reintenta con :TSInstall)")
+      log("Treesitter: faltan " .. table.concat(rest, ", ") .. " (reintenta con :TSInstall!)")
     else
-      log(("Treesitter: %d parsers listos ✔"):format(#wanted))
+      log(("Treesitter: %d parsers listos y verificados ✔"):format(#wanted))
     end
   end
 end

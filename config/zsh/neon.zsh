@@ -78,4 +78,9 @@ wt() {
   fi && cd "$dir"
 }
 
+# Navegador a elección acoplado (web 5173 · web -b librewolf docs.rs · web --close) y
+# teléfono junto al código (phone · phone mirror · phone run · phone stop)
+web() { neon web "$@"; }
+phone() { neon phone "$@"; }
+
 [[ -r "$HOME/.config/neon/local.zsh" ]] && source "$HOME/.config/neon/local.zsh"

@@ -74,6 +74,72 @@ map({ "n", "x" }, "<leader>ah", agents.herdr_send, { desc = "Enviar a agente Her
 map({ "n", "x" }, "<leader>aH", agents.herdr_send_last, { desc = "Enviar a último agente Herdr" })
 map("n", "<leader>al", agents.herdr_list, { desc = "Estado de agentes Herdr" })
 
+-- ── Navegador a elección acoplado (como Wave / el navegador de VS Code) ──
+local web = require("neon.web")
+web.setup() -- markdown-preview y gx usan el navegador que elijas
+map({ "n", "x" }, "<leader>Wo", web.open_prompt, { desc = "Abrir URL / puerto / búsqueda (acoplado)" })
+map("n", "<leader>Wb", web.open_with, { desc = "Abrir con otro navegador…" })
+map("n", "<leader>WB", web.set_default, { desc = "Navegador por defecto" })
+map("n", "<leader>Wd", web.dev_servers, { desc = "Dev servers en localhost" })
+map({ "n", "x" }, "<leader>Ws", web.search, { desc = "Buscar en la web" })
+map("n", "<leader>Wp", web.preview, { desc = "Vista previa en vivo (HTML/Markdown/SVG)" })
+map("n", "<leader>Wt", web.terminal, { desc = "Navegador dentro de la terminal" })
+map("n", "<leader>Wx", web.close, { desc = "Cerrar navegador acoplado" })
+
+-- ── Teléfono acoplado junto al código (emulador, simulador o real) ───────
+local mobile = function(fn)
+  return function()
+    require("neon.mobile")[fn]()
+  end
+end
+map("n", "<leader>Me", mobile("start"), { desc = "Emulador / simulador junto al código" })
+map("n", "<leader>Mm", mobile("mirror"), { desc = "Reflejar teléfono real (scrcpy)" })
+map("n", "<leader>Mr", mobile("run"), { desc = "Correr la app en el teléfono" })
+map("n", "<leader>Ml", mobile("logs"), { desc = "Logs del teléfono" })
+map("n", "<leader>Ms", mobile("shot"), { desc = "Captura de pantalla del teléfono" })
+map("n", "<leader>Mx", mobile("stop"), { desc = "Cerrar teléfono acoplado" })
+
+-- ── Conflictos de merge estilo VS Code (actual / entrante / ambos / ninguno) ──
+-- En un archivo con conflictos: <leader>gxo · gxt · gxb · gx0 y ]x / [x (ver neon/conflicts.lua)
+local conflicts = require("neon.conflicts")
+conflicts.setup()
+map("n", "<leader>gxl", conflicts.list, { desc = "Archivos en conflicto (quickfix)" })
+map("n", "<leader>gxr", function()
+  local n = #conflicts.refresh(0)
+  vim.notify(n == 0 and "Sin conflictos en este archivo" or (n .. " conflicto(s) en este archivo"))
+end, { desc = "Releer conflictos del archivo" })
+
+-- ── Teclas de VS Code (las de depurar F5/F9/F10/F11 están en plugins/ide.lua) ──
+map("n", "<C-p>", function()
+  LazyVim.pick("files")()
+end, { desc = "Abrir archivo (Quick Open)" })
+map("n", "<F12>", function()
+  Snacks.picker.lsp_definitions()
+end, { desc = "Ir a definición" })
+map("n", "<S-F12>", function()
+  Snacks.picker.lsp_references()
+end, { desc = "Referencias" })
+if LazyVim.has("inc-rename.nvim") then
+  map("n", "<F2>", function()
+    return ":IncRename " .. vim.fn.expand("<cword>")
+  end, { desc = "Renombrar símbolo", expr = true })
+else
+  map("n", "<F2>", vim.lsp.buf.rename, { desc = "Renombrar símbolo" })
+end
+map("n", "<C-LeftMouse>", "<LeftMouse><cmd>lua vim.lsp.buf.definition()<cr>", { desc = "Ctrl+clic: ir a definición" })
+
+-- Clic derecho: acciones del LSP y de Neon junto a las de Neovim (Go to definition, etc.)
+vim.cmd([[
+  anoremenu PopUp.-neon-1- <Nop>
+  anoremenu PopUp.Referencias <Cmd>lua Snacks.picker.lsp_references()<CR>
+  anoremenu PopUp.Renombrar\ símbolo <Cmd>lua vim.lsp.buf.rename()<CR>
+  anoremenu PopUp.Acción\ de\ código <Cmd>lua vim.lsp.buf.code_action()<CR>
+  anoremenu PopUp.Formatear\ documento <Cmd>lua LazyVim.format({ force = true })<CR>
+  anoremenu PopUp.-neon-2- <Nop>
+  anoremenu PopUp.Copiar\ @mención\ para\ agente <Cmd>lua require('neon.agents').yank_mention()<CR>
+  anoremenu PopUp.Abrir\ en\ navegador\ acoplado <Cmd>lua require('neon.web').open_prompt()<CR>
+]])
+
 -- ── Jupyter / notebooks (molten) ─────────────────────────────────────────
 -- ver plugins/data.lua (<localleader> = \)
 

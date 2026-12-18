@@ -220,6 +220,8 @@ install_packages() {
   bundle Brewfile.core
   [[ $OS == macos && $DO_GUI -eq 1 ]] && bundle Brewfile.macos
   has_profile web && { brew install pnpm >/dev/null 2>&1 || true; brew install oven-sh/bun/bun >/dev/null 2>&1 || true; }
+  # carbonyl: Chromium completo DENTRO de la terminal (neon web -b carbonyl · <leader>Wt en Neovim)
+  has_profile web && has npm && { npm install -g --silent carbonyl >/dev/null 2>&1 || warn "carbonyl"; }
   has_profile backend && { bundle Brewfile.backend; brew install go >/dev/null 2>&1 || warn "go"; }
   has_profile data && bundle Brewfile.data
   [[ $OS == macos ]] && has_profile data && bundle Brewfile.macos-data
@@ -227,6 +229,15 @@ install_packages() {
   has_profile ai && bundle Brewfile.ai
   has_profile security && bundle Brewfile.security
   [[ $OS == macos ]] && has_profile mobile && bundle Brewfile.macos-mobile
+  if has_profile mobile; then
+    # scrcpy: el teléfono (emulador o real) acoplado junto al código → neon phone
+    brew install scrcpy >/dev/null 2>&1 || warn "scrcpy"
+    if [[ $OS == macos ]]; then
+      brew install --cask android-platform-tools >/dev/null 2>&1 || warn "android-platform-tools (adb)"
+    elif ! has adb; then
+      if [[ $PKG == apt ]]; then linux_install adb; else linux_install android-tools; fi || warn "adb"
+    fi
+  fi
   if has_profile extra; then
     brew install php composer ruby elixir r julia dotnet >/dev/null 2>&1 || warn "Algún paquete de 'extra' falló"
   fi
@@ -236,8 +247,10 @@ install_packages() {
 install_runtimes() {
   step "Runtimes (mise / rustup / flutter)"
   if has mise && { has_profile backend || has_profile mobile; }; then
-    mise use -g --yes java@temurin-21 maven@latest gradle@latest || warn "mise: java/maven/gradle"
-    ok "JDK 21 (Temurin) + Maven + Gradle vía mise"
+    # JDK 25 por defecto (jdtls lo necesita para ejecutarse) + JDK 21 para proyectos que lo pidan
+    mise use -g --yes java@temurin-25 maven@latest gradle@latest || warn "mise: java/maven/gradle"
+    mise install --yes java@temurin-21 >/dev/null 2>&1 || warn "mise: java 21"
+    ok "JDK 25 + 21 (Temurin), Maven y Gradle vía mise"
   fi
   if has_profile backend && ! has rustup && ! [[ -x "$HOME/.cargo/bin/rustup" ]]; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile default || warn "rustup"
@@ -269,6 +282,8 @@ install_python() {
   mkdir -p "$data"
   uv venv --allow-existing --python 3.12 "$data/venv" >/dev/null
   uv pip install --python "$data/venv/bin/python" -q pynvim jupyter_client ipykernel jupytext nbformat pyperclip pillow requests websocket-client
+  # molten necesita que exista el runtime dir de Jupyter (no lo crea)
+  "$data/venv/bin/python" -c "import os; from jupyter_core.paths import jupyter_runtime_dir as d; os.makedirs(d(), exist_ok=True)" 2>/dev/null || true
   ok "venv de Neovim: $data/venv"
   if has_profile data; then
     uv venv --allow-existing --python 3.12 "$data/ds" >/dev/null

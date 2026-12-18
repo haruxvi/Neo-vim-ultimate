@@ -74,6 +74,22 @@ description = "lazydocker"
 command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" lazydocker'
 
 [[keys.command]]
+key = "prefix+shift+o"
+type = "popup"
+description = "Navegador acoplado (dev server / URL)"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" web'
+width = "70%"
+height = "50%"
+
+[[keys.command]]
+key = "prefix+m"
+type = "popup"
+description = "Teléfono acoplado (emulador / simulador)"
+command = 'node "%APPDATA%\herdr\scripts\neon-herdr.mjs" phone'
+width = "70%"
+height = "50%"
+
+[[keys.command]]
 key = "prefix+t"
 type = "popup"
 description = "Terminal popup"

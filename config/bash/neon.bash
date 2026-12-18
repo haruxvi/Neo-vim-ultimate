@@ -44,4 +44,31 @@ y() {
   rm -f -- "$tmp"
 }
 
+# Commit con IA (Claude Code headless) para lo que está en stage
+aic() {
+  [[ -z "$(git diff --cached --name-only 2>/dev/null)" ]] && { echo "No hay cambios en stage (usa git add)."; return 1; }
+  command -v claude >/dev/null || { echo "Necesitas Claude Code (claude)."; return 1; }
+  local msg
+  msg="$(git diff --cached | claude -p 'Write a Conventional Commits message for this diff: imperative title of 72 chars max, optional bullet body. Reply ONLY with the message.')"
+  [[ -n "$msg" ]] && git commit -e -m "$msg"
+}
+
+# Worktree para un agente: wt <rama> [base]  → ../<repo>-<rama>
+wt() {
+  [[ -z "$1" ]] && { echo "uso: wt <rama> [base]"; return 1; }
+  local root dir
+  root="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "No estás en un repo git"; return 1; }
+  dir="$(dirname "$root")/$(basename "$root")-${1//\//-}"
+  if git -C "$root" show-ref --verify --quiet "refs/heads/$1"; then
+    git -C "$root" worktree add "$dir" "$1"
+  else
+    git -C "$root" worktree add -b "$1" "$dir" ${2:+"$2"}
+  fi && cd "$dir" || return
+}
+
+# Navegador a elección acoplado (web 5173 · web -b librewolf docs.rs · web --close) y
+# teléfono junto al código (phone · phone mirror · phone run · phone stop)
+web() { neon web "$@"; }
+phone() { neon phone "$@"; }
+
 [[ -r "$HOME/.config/neon/local.bash" ]] && source "$HOME/.config/neon/local.bash"

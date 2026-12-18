@@ -17,14 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck
-        run: shellcheck -S warning install.sh bin/neon bin/ide
+        run: shellcheck -S warning install.sh bin/neon bin/ide tests/unix.sh
       - name: bash -n
-        run: for f in install.sh bin/neon bin/ide config/bash/neon.bash; do bash -n "$f"; done
+        run: for f in install.sh bin/neon bin/ide config/bash/neon.bash tests/unix.sh; do bash -n "$f"; done
+      - name: node --check (navegador, teléfono, Herdr)
+        run: for f in lib/*.mjs config/herdr/scripts/*.mjs; do node --check "$f"; done
       - name: PowerShell parse
         shell: pwsh
         run: |
           $bad = 0
-          foreach ($f in 'install.ps1', 'bin/neon.ps1', 'config/powershell/profile.ps1') {
+          foreach ($f in 'install.ps1', 'bin/neon.ps1', 'config/powershell/profile.ps1', 'tests/windows.ps1', 'lib/neon-dock.ps1') {
             $errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errors) | Out-Null
             if ($errors) { $errors | ForEach-Object { Write-Error "$f L$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
@@ -35,7 +37,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: latest
-          args: --check --config-path config/nvim/.stylua.toml config/nvim scripts
+          args: --check --config-path config/nvim/.stylua.toml config/nvim scripts tests
 
   secrets:
     runs-on: ubuntu-latest
@@ -80,3 +82,26 @@ jobs:
           $null | nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])"
           Get-Content report.txt
           if (Select-String -Path report.txt -Pattern '^ERRORES' -Quiet) { exit 1 }
+      - name: Suite de Neovim (Unix)
+        if: runner.os != 'Windows'
+        env:
+          NEON_TEST_FAST: "1"
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          nvim --headless -c "lua dofile([[tests/nvim/neon_spec.lua]])" </dev/null
+      - name: Suite de Neovim (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          NEON_TEST_FAST: "1"
+        run: |
+          $env:Path = "$HOME\scoop\shims;$env:Path"
+          $null | nvim --headless -c "lua dofile([[tests/nvim/neon_spec.lua]])"
+          exit $LASTEXITCODE
+      - name: Suite de shell y terminal (Unix)
+        if: runner.os != 'Windows'
+        run: bash tests/unix.sh
+      - name: Suite de shell y terminal (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/windows.ps1

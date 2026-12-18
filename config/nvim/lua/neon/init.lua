@@ -47,6 +47,13 @@ M.defaults = {
     discipline = true, -- "Hold it Cowboy!": te frena si abusas de hjkl
     smear_cursor = false, -- animación del cursor
     treesitter_context = true, -- muestra la función/clase actual arriba
+    breadcrumbs = true, -- ruta › clase › función arriba de cada ventana (como VS Code)
+  },
+  -- Navegador acoplado (neon web, <leader>W). El resto de opciones (side, width, tile,
+  -- profile, search) las lee lib/neon-web.mjs de este mismo archivo.
+  browser = {
+    default = "auto", -- "auto" (el del sistema) | brave | chrome | edge | vivaldi | firefox | librewolf | zen | mullvad | tor | safari...
+    gx = "tab", -- gx y enlaces: "tab" (pestaña en tu navegador) | "dock" (acoplado)
   },
 }
 
@@ -96,6 +103,7 @@ function M.extras()
     "editor.dial",
     "editor.overseer",
     "editor.harpoon2",
+    "editor.outline", -- panel de símbolos (<leader>cs), como el Outline de VS Code
     "dap.core",
     "test.core",
     "lang.markdown",
