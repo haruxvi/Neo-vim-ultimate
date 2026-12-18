@@ -47,6 +47,26 @@ return {
         },
       })
       opts.inlay_hints = { enabled = true, exclude = { "vue", "java" } }
+      -- Un servidor que Smart App Control bloquea (p. ej. gopls) sale con 4551: se explica por
+      -- qué, en vez de dejar solo "Client X quit with exit code 4551"
+      if neon.is_win and vim.lsp.config then
+        vim.lsp.config("*", {
+          on_exit = function(code, _, client_id)
+            if code == require("neon.utils").SAC_EXIT then
+              local client = vim.lsp.get_client_by_id(client_id)
+              vim.schedule(function()
+                vim.notify(
+                  ("Windows (Smart App Control) bloqueó el servidor %s por no tener firma. Mira README › Problemas comunes."):format(
+                    client and client.name or "LSP"
+                  ),
+                  vim.log.levels.WARN,
+                  { title = "Neon · LSP" }
+                )
+              end)
+            end
+          end,
+        })
+      end
       -- Code lens (referencias, "run test", etc. como en VS Code). Neovim 0.12 los
       -- refresca solo con vim.lsp.codelens.enable(); el refresh() que usa LazyVim quedó
       -- obsoleto y avisa en cada buffer, así que ahí se apaga el de LazyVim.
@@ -179,35 +199,49 @@ return {
         opts.formatters_by_ft.swift = { "swiftformat" }
       end
 
-      -- Algunos sistemas bloquean binarios descargados (p. ej. Smart App Control de Windows
-      -- bloquea gofumpt.exe). Si un formateador no arranca, se omite con un solo aviso en vez
-      -- de un error en cada guardado (goimports sigue formateando Go).
-      local runnable = {}
-      local function can_run(name, probe_input)
-        if runnable[name] == nil then
-          local exe = vim.fn.exepath(name)
-          local okk, res = pcall(function()
-            return vim.system({ exe }, { stdin = probe_input, text = true }):wait(8000)
-          end)
-          runnable[name] = exe ~= "" and okk and res ~= nil and res.code == 0
-          if exe ~= "" and not runnable[name] then
-            vim.schedule(function()
-              vim.notify(
-                ("No se pudo ejecutar %s (¿bloqueado por el antivirus o Smart App Control?). Se omite."):format(name),
-                vim.log.levels.WARN,
-                { title = "Neon · formateo" }
-              )
-            end)
+      -- Smart App Control / Device Guard (Windows) bloquea binarios sin firma: gofumpt,
+      -- goimports... Un formateador bloqueado se salta con un solo aviso (conform sigue con el
+      -- siguiente o con el LSP) en vez de "Formatter failed" en cada guardado.
+      if neon.is_win then
+        opts.formatters = opts.formatters or {}
+        local names = {}
+        local function collect(list) -- también grupos anidados: { { "prettierd", "prettier" } }
+          for _, item in ipairs(list) do
+            if type(item) == "string" then
+              names[item] = true
+            elseif type(item) == "table" then
+              collect(item)
+            end
           end
         end
-        return runnable[name]
+        for _, list in pairs(opts.formatters_by_ft) do
+          if type(list) == "table" then
+            collect(list)
+          end
+        end
+        for name in pairs(names) do
+          local f = opts.formatters[name]
+          if f == nil or type(f) == "table" then
+            f = f or {}
+            local condition = f.condition
+            f.condition = function(self, ctx)
+              local cmd = self.command
+              if type(cmd) == "function" then
+                local okk, value = pcall(cmd, self, ctx)
+                cmd = okk and value or nil
+              end
+              if type(cmd) == "string" and require("neon.utils").blocked_by_os(cmd) then
+                return false
+              end
+              if type(condition) == "function" then
+                return condition(self, ctx)
+              end
+              return condition ~= false
+            end
+            opts.formatters[name] = f
+          end
+        end
       end
-      opts.formatters = opts.formatters or {}
-      opts.formatters.gofumpt = vim.tbl_extend("force", opts.formatters.gofumpt or {}, {
-        condition = function()
-          return can_run("gofumpt", "package main\n")
-        end,
-      })
     end,
   },
 }

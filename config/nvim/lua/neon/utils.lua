@@ -101,4 +101,47 @@ function M.toggle_formatter()
   vim.notify(b.autoformat and "Format-on-save ON (buffer)" or "Format-on-save OFF (buffer)")
 end
 
+-- Windows: código de salida de un programa que Smart App Control / Device Guard no deja correr
+-- (ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION)
+M.SAC_EXIT = 4551
+local blocked = {}
+
+--- ¿El sistema bloquea este ejecutable? (Smart App Control / Device Guard en Windows).
+--- Se prueba una sola vez por sesión con `--version` (sin efectos) y avisa una vez.
+---@param cmd string
+---@return boolean
+function M.blocked_by_os(cmd)
+  if vim.fn.has("win32") == 0 then
+    return false
+  end
+  if blocked[cmd] == nil then
+    blocked[cmd] = false
+    local exe = vim.fn.exepath(cmd)
+    if exe ~= "" then
+      local okk, res = pcall(function()
+        return vim.system({ exe, "--version" }, { stdin = "", text = true }):wait(5000)
+      end)
+      local out = (okk and res) and ((res.stdout or "") .. (res.stderr or "")) or ""
+      blocked[cmd] = (okk and res ~= nil)
+        and (
+          res.code == M.SAC_EXIT
+          or out:find("Device Guard", 1, true) ~= nil
+          or out:find("Application Control", 1, true) ~= nil
+        )
+      if blocked[cmd] then
+        vim.schedule(function()
+          vim.notify(
+            ("Windows (Smart App Control) bloquea %s por no tener firma: se omite. Mira README › Problemas comunes."):format(
+              vim.fn.fnamemodify(cmd, ":t")
+            ),
+            vim.log.levels.WARN,
+            { title = "Neon" }
+          )
+        end)
+      end
+    end
+  end
+  return blocked[cmd]
+end
+
 return M

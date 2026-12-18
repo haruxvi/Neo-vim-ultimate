@@ -24,6 +24,7 @@ param(
   [switch]$TopMost,
   [long]$Terminal = 0,
   [long]$Hwnd = 0,
+  [int]$OwnerPid = 0, # close/restore: solo si la ventana sigue siendo de ese proceso (los hwnd se reciclan)
   [string]$Rect = '',
   [switch]$Max,
   [int]$Timeout = 25
@@ -263,15 +264,19 @@ switch ($Action) {
     if ($term -ne 0) { [NeonDock]::Front($term) } # el foco vuelve al código
     Write-Result @{
       placed = $true; hwnd = $win; pid = [NeonDock]::Pid($win); title = [NeonDock]::Title($win); rect = $layout.dock
-      terminal = $term; terminalRect = $termRect; terminalMax = [bool]$termMax; tiled = $tiled
+      terminal = $term; terminalPid = $(if ($term -ne 0) { [NeonDock]::Pid($term) } else { 0 })
+      terminalRect = $termRect; terminalMax = [bool]$termMax; tiled = $tiled
     }
   }
-  'close' {
-    if ($Hwnd -ne 0 -and [NeonDock]::IsWindow([IntPtr]$Hwnd)) { [NeonDock]::Close($Hwnd); Write-Result @{ closed = $true } }
-    else { Write-Result @{ closed = $false } }
-  }
-  'restore' {
-    if ($Hwnd -eq 0 -or -not [NeonDock]::IsWindow([IntPtr]$Hwnd)) { Write-Result @{ restored = $false }; return }
+  { $_ -in 'close', 'restore' } {
+    # Un hwnd guardado puede ser ya de otra ventana: solo se toca si sigue siendo del mismo proceso
+    $alive = $Hwnd -ne 0 -and [NeonDock]::IsWindow([IntPtr]$Hwnd) -and ($OwnerPid -eq 0 -or [NeonDock]::Pid($Hwnd) -eq $OwnerPid)
+    if ($Action -eq 'close') {
+      if ($alive) { [NeonDock]::Close($Hwnd) }
+      Write-Result @{ closed = [bool]$alive }
+      return
+    }
+    if (-not $alive) { Write-Result @{ restored = $false }; return }
     if ($Max) { [NeonDock]::Maximize($Hwnd) }
     elseif ($Rect) {
       $x, $y, $w, $h = $Rect.Split(',') | ForEach-Object { [int]$_ }

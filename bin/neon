@@ -22,7 +22,7 @@ doctor() {
   printf '%sNeon Vim Ultimate%s · %s\n\n' "$c_cyan" "$c_rst" "$NEON_HOME"
   local t v
   for t in nvim git gh herdr tmux fish zsh starship lazygit lazydocker lazysql yazi rg fd fzf bat eza zoxide delta \
-    tree-sitter node npm uv python3 java mvn gradle go cargo kotlin flutter dart sqlite3 duckdb docker \
+    tree-sitter node npm uv python3 java mvn gradle go cargo kotlin flutter dart adb scrcpy swift xtool usbmuxd sqlite3 duckdb docker \
     claude codex gemini opencode engram gentle-ai nmap trivy gitleaks; do
     if command -v "$t" >/dev/null 2>&1; then
       v="$("$t" --version 2>/dev/null </dev/null | head -1 | cut -c1-60 || true)"

@@ -14,7 +14,8 @@ local data_root = M.is_win and (vim.env.LOCALAPPDATA or home)
   or (vim.env.XDG_DATA_HOME or vim.fs.joinpath(home, ".local", "share"))
 
 M.paths = {
-  settings = vim.fs.joinpath(home, ".config", "neon", "settings.json"),
+  -- NEON_SETTINGS apunta a otro archivo (pruebas, perfiles alternativos); lib/*.mjs lo respeta igual
+  settings = vim.env.NEON_SETTINGS or vim.fs.joinpath(home, ".config", "neon", "settings.json"),
   data = vim.fs.joinpath(data_root, "neon"),
 }
 -- venv dedicado al provider python3 de Neovim (pynvim, jupyter_client, jupytext...)
@@ -32,7 +33,8 @@ M.defaults = {
     data = true, -- Python + Jupyter (molten/jupytext/quarto), CSV, SQL
     devops = true, -- Docker, Terraform, Helm, Ansible
     ai = true, -- Claude Code, agentes CLI (sidekick), integración con Herdr
-    extra = false, -- PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX
+    extra = false, -- PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX, Zig, Typst, Clojure, Solidity, Nix
+    ultimate = false, -- TODOS los perfiles a la vez: el IDE completo (más descargas y espacio)
   },
   colorscheme = "solarized-osaka",
   osaka_style = "vivid", -- "" (clásico) | "vivid" (el del video 2027)
@@ -75,7 +77,20 @@ local function read_settings()
   return decoded
 end
 
+--- "ultimate" enciende todos los perfiles: el IDE completo con todo a mano
+---@param profiles table<string, boolean>
+---@return table<string, boolean>
+function M.expand_profiles(profiles)
+  if profiles.ultimate then
+    for name in pairs(M.defaults.profiles) do
+      profiles[name] = true
+    end
+  end
+  return profiles
+end
+
 M.settings = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), read_settings())
+M.expand_profiles(M.settings.profiles)
 
 ---@param name string
 function M.has_profile(name)
@@ -104,6 +119,8 @@ function M.extras()
     "editor.overseer",
     "editor.harpoon2",
     "editor.outline", -- panel de símbolos (<leader>cs), como el Outline de VS Code
+    "editor.refactoring", -- refactorizaciones de IDE: extraer función/variable/bloque, inline (<leader>r)
+    "coding.neogen", -- generar Javadoc / JSDoc / docstrings / LuaDoc (<leader>cn)
     "dap.core",
     "test.core",
     "lang.markdown",
@@ -152,6 +169,11 @@ function M.extras()
   end
   if p.extra then
     add("lang.php", "lang.dotnet", "lang.ruby", "lang.elixir", "lang.scala", "lang.r", "lang.julia", "lang.tex")
+    -- Sus servidores vienen como binarios en Mason para los tres sistemas
+    add("lang.zig", "lang.typst", "lang.clojure", "lang.solidity")
+    if not M.is_win then
+      add("lang.nix") -- nil/nixd no existen para Windows
+    end
   end
   if p.ai then
     if s.ai.claudecode then

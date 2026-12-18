@@ -5,7 +5,7 @@
 #  curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.sh | bash
 #  ./install.sh --profiles web,backend,data --yes
 #
-#  Perfiles: web backend mobile data devops ai security extra   (o "all")
+#  Perfiles: web backend mobile data devops ai security extra   (o "ultimate": todos)
 #  Opciones: --yes  --no-packages  --no-gui  --no-nvim-sync  --link-only
 #            --shell fish|zsh|bash|keep  --dir RUTA  --help
 # ─────────────────────────────────────────────────────────────────────────────
@@ -154,10 +154,21 @@ fi
 export NEON_HOME
 
 # ── Perfiles ──────────────────────────────────────────────────────────────────
+# "ultimate" (o all / todo / full) = todos los perfiles a la vez: el IDE completo
+expand_profiles() {
+  local p out=""
+  for p in ${1//,/ }; do
+    case "$p" in
+      ultimate | all | todo | full) out="$out $ALL_PROFILES ultimate" ;;
+      *) out="$out $p" ;;
+    esac
+  done
+  printf '%s' "${out# }"
+}
+
 choose_profiles() {
   if [[ -n $PROFILES ]]; then
-    [[ $PROFILES == all ]] && PROFILES="$ALL_PROFILES"
-    PROFILES="${PROFILES//,/ }"
+    PROFILES="$(expand_profiles "$PROFILES")"
     return
   fi
   PROFILES="$DEFAULT_PROFILES"
@@ -167,20 +178,21 @@ choose_profiles() {
 ${c_cyan}Perfiles disponibles${c_rst}
   web       TS/JS, React, Vue, Svelte, Angular, Astro, Tailwind, Prisma
   backend   Java/Spring Boot, Kotlin, Go, Rust, Python, C/C++, SQL, Docker, REST
-  mobile    React Native, Flutter/Dart, Kotlin/Compose, Swift/iOS (macOS)
+  mobile    React Native, Flutter/Dart, Kotlin/Compose, Swift/iOS (Xcode en macOS, xtool en Linux/WSL)
   data      Python + Jupyter (molten/jupytext), pandas/polars/sklearn, DuckDB, VisiData
   devops    Terraform, Kubernetes, Helm, Ansible
   ai        Claude Code, Codex, Gemini CLI, OpenCode, Herdr, engram, gentle-ai
   security  nmap, wireshark/tshark, mtr, trivy, gitleaks, age, sops, mitmproxy
-  extra     PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX
+  extra     PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX, Zig, Typst, Clojure, Solidity, Nix
+  ${c_grn}ultimate  TODOS los anteriores a la vez: el IDE completo, todo a mano (más descargas y espacio)${c_rst}
 ${c_dim}Enter = ${DEFAULT_PROFILES}${c_rst}
 EOF
-    printf '%s?%s Perfiles (ej: web,backend,ai | all): ' "$c_yel" "$c_rst" >"$TTY"
+    printf '%s?%s Perfiles (ej: web,backend,ai | ultimate): ' "$c_yel" "$c_rst" >"$TTY"
     local ans=""
     read -r ans <"$TTY" || true
     if [[ -n $ans ]]; then
       PROFILES_EXPLICIT=1
-      [[ $ans == all ]] && PROFILES="$ALL_PROFILES" || PROFILES="${ans//,/ }"
+      PROFILES="$(expand_profiles "$ans")"
     fi
   fi
 }
@@ -273,6 +285,58 @@ install_runtimes() {
       brew install --cask android-studio || warn "android-studio"
     fi
   fi
+}
+
+# xtool (github.com/xtool-org/xtool): compila, firma e instala apps de iOS con SwiftPM en
+# Linux y WSL, sin Xcode. En macOS convive con Xcode. Una vez: `xtool setup` (Apple ID y
+# Xcode.xip, que se baja con tu cuenta en developer.apple.com).
+install_xtool() {
+  has_profile mobile || return 0
+  step "iOS sin Xcode: xtool"
+  if [[ $OS == macos ]]; then
+    has xtool || brew install xtool-org/tap/xtool >/dev/null 2>&1 || warn "xtool (brew install xtool-org/tap/xtool)"
+    has xtool && ok "xtool"
+    return 0
+  fi
+  if ! has swift && ! [[ -x "$HOME/.local/share/swiftly/bin/swift" ]]; then
+    info "Swift con swiftly, el instalador oficial de swift.org (~1 GB)..."
+    local tmp
+    tmp="$(mktemp -d)"
+    if curl -fsSL "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz" -o "$tmp/swiftly.tar.gz" &&
+      tar -xzf "$tmp/swiftly.tar.gz" -C "$tmp" &&
+      "$tmp/swiftly" init --assume-yes --quiet-shell-followup </dev/null >/dev/null 2>&1; then
+      ok "Swift (swiftly)"
+    else
+      warn "Swift: instálalo con swiftly (https://swift.org/install/linux) y vuelve a correr el instalador"
+    fi
+    rm -rf "$tmp"
+  fi
+  # usbmuxd vive en /usr/sbin, que no siempre está en el PATH de un usuario normal
+  if ! has usbmuxd && [[ ! -x /usr/sbin/usbmuxd && ! -x /sbin/usbmuxd ]]; then
+    if [[ $PKG == pacman ]]; then linux_install usbmuxd libimobiledevice; else linux_install usbmuxd libimobiledevice-utils; fi || warn "usbmuxd"
+  fi
+  local dir="$HOME/.local/share/neon/xtool"
+  mkdir -p "$dir" "$HOME/.local/bin"
+  if [[ ! -x $dir/xtool.AppImage ]]; then
+    if curl -fsSL "https://github.com/xtool-org/xtool/releases/latest/download/xtool-$(uname -m).AppImage" -o "$dir/xtool.AppImage.part"; then
+      mv "$dir/xtool.AppImage.part" "$dir/xtool.AppImage" && chmod +x "$dir/xtool.AppImage"
+    else
+      rm -f "$dir/xtool.AppImage.part"
+      warn "xtool: no pude descargar el AppImage"
+      return 0
+    fi
+  fi
+  # Lanzador: sin libfuse2 (WSL, contenedores, distros nuevas) el AppImage se extrae al vuelo
+  cat >"$HOME/.local/bin/xtool" <<EOF
+#!/bin/sh
+img="$dir/xtool.AppImage"
+if { ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } | grep -q 'libfuse.so.2'; then exec "\$img" "\$@"; fi
+APPIMAGE_EXTRACT_AND_RUN=1 exec "\$img" "\$@"
+EOF
+  chmod +x "$HOME/.local/bin/xtool"
+  ok "xtool · falta una sola vez: xtool setup (Apple ID + Xcode.xip)"
+  [[ $IS_WSL -eq 1 ]] && info "WSL: conecta el iPhone desde Windows con usbipd (winget install usbipd; usbipd attach --wsl --busid <id>)"
+  return 0
 }
 
 install_python() {
@@ -406,21 +470,29 @@ link_configs() {
 }
 
 write_settings() {
-  local file="$HOME/.config/neon/settings.json" first=1 p
+  local file="${NEON_SETTINGS:-$HOME/.config/neon/settings.json}" first=1 p
   mkdir -p "$(dirname "$file")"
   if [[ -f $file && $PROFILES_EXPLICIT -eq 0 ]]; then
     ok "Conservo tus ajustes: ${file/#$HOME/~}"
     return
   fi
   local profiles=""
-  for p in web backend mobile data devops ai extra; do
+  for p in web backend mobile data devops ai extra ultimate; do
     [[ $first -eq 1 ]] && first=0 || profiles+=", "
     profiles+="\"$p\": $(has_profile "$p" && echo true || echo false)"
   done
-  if [[ -f $file ]] && has jq; then
-    jq ".profiles = {${profiles}}" "$file" >"$file.tmp" && mv "$file.tmp" "$file"
-  else
+  # Se mezcla con lo que ya tengas (navegador, UI, IA...): nunca se pisa el archivo entero
+  if [[ ! -f $file ]]; then
     printf '{\n  "profiles": { %s }\n}\n' "$profiles" >"$file"
+  elif has jq; then
+    jq ".profiles = {${profiles}}" "$file" >"$file.tmp" && mv "$file.tmp" "$file" ||
+      { rm -f "$file.tmp"; warn "No pude leer ${file/#$HOME/~} (¿JSON con errores?): no lo toqué"; return 0; }
+  elif has node; then
+    node -e 'const fs=require("fs"),[f,p]=process.argv.slice(1);const s=JSON.parse(fs.readFileSync(f,"utf8").replace(/^﻿/,""));s.profiles=JSON.parse(p);fs.writeFileSync(f,JSON.stringify(s,null,2)+"\n")' \
+      "$file" "{${profiles}}" || { warn "No pude leer ${file/#$HOME/~} (¿JSON con errores?): no lo toqué"; return 0; }
+  else
+    warn "Sin jq ni node no puedo mezclar ${file/#$HOME/~}: cambia \"profiles\" a mano"
+    return 0
   fi
   ok "Perfiles guardados en ${file/#$HOME/~}"
 }
@@ -471,6 +543,7 @@ main() {
     base_prereqs
     install_packages
     install_runtimes
+    install_xtool
     install_fonts_linux
     install_ghostty_linux
     install_python

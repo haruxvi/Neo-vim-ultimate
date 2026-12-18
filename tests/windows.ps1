@@ -31,7 +31,14 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
   }
   catch {
     if ($_.Exception -is [SkipTest]) { $script:Skip++; Write-Host "  ○ $Name — omitido: $($_.Exception.Message)" -ForegroundColor DarkGray }
-    else { $script:Fail++; $script:Failed += $Name; Write-Host "  ✘ $Name`n      $($_.Exception.Message)" -ForegroundColor Red }
+    else {
+      $script:Fail++; $script:Failed += $Name; Write-Host "  ✘ $Name`n      $($_.Exception.Message)" -ForegroundColor Red
+      # En GitHub Actions el fallo queda como anotación (legible sin bajar los logs)
+      if ($env:GITHUB_ACTIONS -eq 'true') {
+        $msg = ("$($_.Exception.Message)" -replace '%', '%25' -replace "`r", '' -replace "`n", '%0A')
+        Write-Host ("::error title=Windows · {0}::{1}" -f ($Name -replace '[:,]', ' '), $msg.Substring(0, [Math]::Min(1500, $msg.Length)))
+      }
+    }
   }
 }
 # Ejecuta código en un pwsh nuevo con el perfil de Neon cargado (como una terminal real)
@@ -320,7 +327,12 @@ else {
     $herdrExe = (Get-Command herdr).Source
     $reporter = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command',
     "while (`$true) { & '$herdrExe' pane report-agent $agentPane --source neontest --agent neontest --state idle *> `$null; Start-Sleep -Milliseconds 200 }"
-    Start-Sleep -Milliseconds 1200
+    # Con el equipo ocupado el reportero tarda en arrancar: se espera a que Herdr vea el agente
+    for ($i = 0; $i -lt 30; $i++) {
+      $p = (herdr pane list | ConvertFrom-Json).result.panes | Where-Object { $_.pane_id -eq $agentPane }
+      if ($p.agent) { break }
+      Start-Sleep -Milliseconds 500
+    }
     $file = Join-Path $hrepo 'README.md'
     $env:NEON_TEST_FILE = $file; $env:NEON_TEST_PANE = $agentPane; $env:NEON_TEST_MSG = 'echo NEONTEST_OK'
     try { $o = $null | nvim --headless -c "lua dofile([[$((Join-Path $Repo 'tests\nvim\herdr_send.lua') -replace '\\','/')]])" 2>&1 | Out-String }
@@ -361,6 +373,16 @@ Test-Case 'install.ps1 -LinkOnly es idempotente (sin respaldos nuevos al repetir
   Assert ((& $count) -eq $before) 'se crearon respaldos nuevos al repetir: no es idempotente'
   $lines = @(Select-String -Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'PowerShell\Microsoft.PowerShell_profile.ps1') -Pattern 'neon-vim-ultimate')
   Assert ($lines.Count -eq 1) "líneas de Neon en el perfil: $($lines.Count)"
+}
+Test-Case 'install.ps1 -Profiles ultimate guarda todos los perfiles' {
+  if ($SkipInstaller) { Skip '-SkipInstaller' }
+  $file = Join-Path $Tmp 'settings-ultimate.json'
+  $saved = $env:NEON_SETTINGS; $env:NEON_SETTINGS = $file
+  try { $o = pwsh -NoProfile -File (Join-Path $Repo 'install.ps1') -Profiles ultimate -LinkOnly -Yes 2>&1 | Out-String }
+  finally { $env:NEON_SETTINGS = $saved }
+  Assert ($LASTEXITCODE -eq 0) "falló: $o"
+  $p = (Get-Content $file -Raw | ConvertFrom-Json).profiles
+  foreach ($k in 'web', 'backend', 'mobile', 'data', 'devops', 'ai', 'extra', 'ultimate') { Assert ($p.$k -eq $true) "perfil $k no quedó activo: $($p | ConvertTo-Json -Compress)" }
 }
 Test-Case 'settings.json en UTF-8 sin BOM y válido' {
   $f = "$HOME\.config\neon\settings.json"
@@ -441,6 +463,24 @@ Test-Case 'navegador inexistente o no instalado: error claro' {
   $missing = @('safari', 'arc', 'orion') | Select-Object -First 1
   $o = node $Web x -b $missing --dry-run 2>&1 | Out-String
   Assert ($LASTEXITCODE -ne 0 -and $o -match 'no está instalado') "salida: $o"
+}
+Test-Case 'URL con & ; $( ) llega intacta a la shell del panel (sin inyección)' {
+  Need node
+  $url = 'https://x.dev/?a=1&b=2;$(whoami)`n'''
+  $env:NEON_URL = $url; $env:NEON_WEB = $Web
+  $line = node -e "import(require('url').pathToFileURL(process.env.NEON_WEB).href).then(m => console.log(m.shellLine(['Write-Output', process.env.NEON_URL], true)))"
+  Remove-Item Env:NEON_URL, Env:NEON_WEB
+  $o = (pwsh -NoProfile -Command $line | Out-String).Trim()
+  Assert ($o -eq $url) "la shell recibió: $o (línea: $line)"
+}
+Test-Case 'neon web --default no pisa un settings.json con errores' {
+  Need node
+  $file = Join-Path $Tmp 'settings-roto.json'
+  Set-Content $file '{ "profiles": { "web": true }, }' -NoNewline
+  $saved = $env:NEON_SETTINGS; $env:NEON_SETTINGS = $file
+  try { $o = node $Web --default edge 2>&1 | Out-String } finally { $env:NEON_SETTINGS = $saved }
+  Assert ($LASTEXITCODE -ne 0 -and $o -match 'no es JSON') "salida: $o"
+  Assert ((Get-Content $file -Raw) -eq '{ "profiles": { "web": true }, }') 'el archivo fue modificado'
 }
 Test-Case 'dev servers: detecta uno real con su título' {
   Need node
@@ -526,6 +566,7 @@ Test-Case 'neon phone: emuladores, teléfonos y simuladores (SDK simulado)' {
 Test-Case 'neon phone run: detecta Flutter, Expo, React Native, Android, KMP y Capacitor' {
   Need node
   $cases = [ordered]@{
+    xtool          = @{ 'xtool.yml' = "version: 1`nbundleID: com.example.Hello"; 'Package.swift' = '// swift-tools-version: 6.0' }
     flutter        = @{ 'pubspec.yaml' = 'name: demo' }
     expo           = @{ 'package.json' = '{"dependencies":{"expo":"~52.0.0"}}' }
     'react-native' = @{ 'package.json' = '{"dependencies":{"react-native":"0.76.0"}}' }
@@ -539,6 +580,8 @@ Test-Case 'neon phone run: detecta Flutter, Expo, React Native, Android, KMP y C
     Push-Location $dir
     try { $plan = node $Phone run --dry-run --json | ConvertFrom-Json } finally { Pop-Location }
     Assert ($plan.type -eq $kind) "$kind → $($plan | ConvertTo-Json -Compress)"
+    # iOS sin Mac: en Windows xtool corre dentro de WSL con shell de login
+    if ($kind -eq 'xtool') { Assert ($plan.cmd[0] -eq 'wsl.exe' -and $plan.cmd[-1] -eq 'xtool dev') "xtool → $($plan.cmd -join ' ')" }
   }
   Assert ($plan.launch -eq 'com.neon.kmp') "applicationId no leído: $($plan.launch)"
 }

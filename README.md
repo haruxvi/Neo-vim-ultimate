@@ -68,7 +68,7 @@ Qué hace, en orden:
 
 | Opción (`install.sh` / `install.ps1`) | Para qué |
 |---|---|
-| `--profiles` / `-Profiles` | `web,backend,mobile,data,devops,ai,security,extra`, `all`, o `none` (solo el núcleo: Neovim, terminal y CLI) |
+| `--profiles` / `-Profiles` | `web,backend,mobile,data,devops,ai,security,extra`, `ultimate` (todos), o `none` (solo el núcleo: Neovim, terminal y CLI) |
 | `--yes` / `-Yes` | sin preguntas |
 | `--link-only` / `-LinkOnly` | solo enlazar configs, sin instalar paquetes |
 | `--no-packages` / `-NoPackages` | no instalar paquetes |
@@ -82,12 +82,13 @@ Qué hace, en orden:
 |---|---|---|
 | `web` | vtsls, ESLint, Prettier, Tailwind, Vue, Svelte, Angular, Astro, Prisma, Emmet, HTML/CSS, vista previa en vivo | node, pnpm, bun, carbonyl (navegador en la terminal; macOS/Linux) |
 | `backend` | **Java + Spring Boot** (jdtls, Lombok, debug, tests, Spring Boot LS), Kotlin, Go, Rust, Python, C/C++, CMake, SQL (dadbod), Docker, APIs REST/GraphQL (Hurl) | JDK 25 + 21, Maven, Gradle, Go, Rust, SQLite, DuckDB, psql, grpcurl, hurl |
-| `mobile` | **Flutter** (flutter-tools), **Kotlin/Jetpack Compose**, Java Android, **React Native** (TS + NativeWind), **Swift** (sourcekit + xcodebuild.nvim en macOS), teléfono acoplado | Flutter, adb, **scrcpy**, watchman, CocoaPods |
+| `mobile` | **Flutter** (flutter-tools), **Kotlin/Jetpack Compose**, Java Android, **React Native** (TS + NativeWind), **Swift/iOS** (sourcekit, xcodebuild.nvim en macOS, **xtool** sin Mac), teléfono acoplado | Flutter, adb, **scrcpy**, **xtool** + Swift + usbmuxd (Linux/WSL), watchman, CocoaPods |
 | `data` | **Jupyter en Neovim** (molten), `.ipynb` editables (jupytext), celdas `# %%` como en Spyder, REPL IPython, Quarto, CSV como tabla | kernel `neon-ds` (pandas, polars, numpy, sklearn, seaborn...), JupyterLab, VisiData, Harlequin, DuckDB |
 | `devops` | Docker, Terraform, Helm, Ansible, YAML/K8s | terraform, kubectl, helm, k9s, dive |
 | `ai` | claudecode.nvim, sidekick.nvim, envío a agentes de Herdr | Claude Code, Codex, Gemini CLI, OpenCode, Herdr, engram, gentle-ai |
 | `security` | — | nmap, wireshark/tshark, mtr, gping, doggo, bandwhich, trivy, gitleaks, age, sops, mitmproxy |
-| `extra` | PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX | runtimes de esos lenguajes |
+| `extra` | PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX, Zig, Typst, Clojure, Solidity, Nix (macOS/Linux) | runtimes de esos lenguajes |
+| **`ultimate`** | **todos los perfiles anteriores a la vez**: el IDE completo, con todo a mano | todo lo anterior (más descargas y espacio en disco) |
 
 Puedes cambiar los perfiles después en `~/.config/neon/settings.json`. Reinicia Neovim para aplicarlos.
 
@@ -155,12 +156,19 @@ web --close                      # cerrar el acoplado y restaurar la terminal
 ```bash
 phone                 # elegir emulador Android, simulador iOS o teléfono conectado y acoplarlo
 phone mirror          # reflejar tu Android real (USB o Wi-Fi) con scrcpy
-phone run             # compilar y correr la app del proyecto en ese teléfono
+phone run             # compilar y correr la app del proyecto en ese teléfono (iOS con xtool incluido)
+phone build           # solo compilar
 phone logs · phone shot · phone stop
 ```
 
 - **Android**: el emulador arranca sin ventana y **scrcpy** muestra solo el teléfono, siempre visible y acoplado. Con el mouse lo controlas como una pantalla táctil, y sirve igual para un teléfono real. Necesitas un AVD creado en Android Studio (Device Manager). scrcpy y adb los instala el perfil `mobile`. Con `--window` se usa la ventana propia del emulador.
 - **iOS** (macOS): arranca el simulador de Xcode y lo pega al costado.
+- **iOS sin Mac, con [xtool](https://github.com/xtool-org/xtool)**:
+  - El perfil `mobile` lo instala con Swift y usbmuxd en Linux y WSL, y con Homebrew en macOS.
+  - Configuración, una sola vez: baja `Xcode.xip` con tu Apple ID en developer.apple.com y corre `xtool setup`.
+  - Después: `xtool new MiApp`, y dentro del proyecto `phone run` (o `<leader>Mr`) compila, firma e instala en tu iPhone conectado por USB. `phone build` (`<leader>Mb`) solo compila.
+  - En Windows corre dentro de WSL: Neon lo llama por ti, y el iPhone se conecta con `usbipd attach --wsl`.
+  - sourcekit-lsp lee la configuración del proyecto desde `.bsp/xtool.json`.
 - `phone run` detecta **Flutter, Expo, React Native, Android nativo / Jetpack Compose, Kotlin Multiplatform y Capacitor**. En Neovim: `<leader>Me` teléfono, `<leader>Mr` correr (Flutter usa flutter-tools con hot reload), `<leader>Ml` logs, `<leader>Ms` captura, `<leader>Mx` cerrar. En Herdr es `prefix+m`.
 
 ### De VS Code a Neon
@@ -279,7 +287,7 @@ AGENTS.md                          guía para que tu agente de IA modifique este
 - **jdtls no arranca**: el servidor necesita Java 25 para ejecutarse (tus proyectos pueden usar 17 o 21: se registran como *runtimes*). Revisa que `java -version` responda 25, o instala Temurin 25.
 - **molten dice "No such kernel"**: corre `neon sync`, que registra los remote plugins, y elige `neon-ds` en `\mi`.
 - **Claude no aparece conectado**: en el panel de Claude escribe `/ide` y elige *Neovim*.
-- **Windows dice "An Application Control policy has blocked this file"** (o "bloqueado por la directiva de Device Guard"): es Smart App Control, que bloquea binarios sin firma ni reputación. `neon sync` recompila los parsers bloqueados, y el binario nuevo suele pasar. Si bloquea un formateador como `gofumpt`, Neon lo omite y formatea Go con `goimports`. También puede bloquear herramientas compiladas en tu equipo, como `gopls` (el LSP de Go) o `lazygit`. Smart App Control no permite excepciones por programa. Puedes convivir con esos bloqueos o desactivarlo en *Seguridad de Windows → Control de aplicaciones*. Revisa antes cómo funciona en tu versión de Windows: en muchas, volver a activarlo exige reinstalar.
+- **Windows dice "An Application Control policy has blocked this file"** (o "bloqueado por la directiva de Device Guard"): es Smart App Control, que bloquea binarios sin firma ni reputación. `neon sync` recompila los parsers bloqueados, y el binario nuevo suele pasar. Si bloquea un formateador (`gofumpt`, `goimports`...), Neon lo salta con un solo aviso y usa el siguiente. Si bloquea un servidor LSP, como `gopls` (Go), te avisa por qué. También puede bloquear `lazygit`. Smart App Control no permite excepciones por programa. Puedes convivir con esos bloqueos o desactivarlo en *Seguridad de Windows → Control de aplicaciones*. Revisa antes cómo funciona en tu versión de Windows: en muchas, volver a activarlo exige reinstalar.
 - **El navegador o el teléfono se abren pero no se acoplan**: en macOS, dale permiso de *Accesibilidad* a tu terminal. En Wayland (GNOME/KDE) acóplalo con `Super+→`. En X11 instala `xdotool` y `wmctrl`.
 
 ## Pruebas

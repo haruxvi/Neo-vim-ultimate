@@ -8,9 +8,9 @@
   Con opciones:
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.ps1))) -Profiles web,backend,ai -Yes
   Desde el repo clonado:
-    .\install.ps1 -Profiles all -Yes
+    .\install.ps1 -Profiles ultimate -Yes
 
-  Perfiles: web backend mobile data devops ai security extra  (o "all")
+  Perfiles: web backend mobile data devops ai security extra  (o "ultimate": todos a la vez)
 #>
 [CmdletBinding()]
 param(
@@ -92,9 +92,13 @@ $env:NEON_HOME = $NeonHome
 $C = Join-Path $NeonHome 'config'
 
 # ── Perfiles ─────────────────────────────────────────────────────────────────
+# "ultimate" (o all / todo / full) = todos los perfiles a la vez: el IDE completo
+function Expand-NeonProfiles([string[]]$list) {
+  $out = foreach ($p in $list) { if ($p -in 'ultimate', 'all', 'todo', 'full') { $AllProfiles; 'ultimate' } else { $p } }
+  @($out | Select-Object -Unique)
+}
 if ($Profiles) {
-  $Profiles = @($Profiles | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
-  if ($Profiles -contains 'all') { $Profiles = $AllProfiles }
+  $Profiles = Expand-NeonProfiles @($Profiles | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
 }
 elseif (-not $Yes -and [Environment]::UserInteractive) {
   Write-Host @'
@@ -102,17 +106,18 @@ elseif (-not $Yes -and [Environment]::UserInteractive) {
 Perfiles disponibles
   web       TS/JS, React, Vue, Svelte, Angular, Astro, Tailwind, Prisma
   backend   Java/Spring Boot, Kotlin, Go, Python, C/C++, SQL, Docker, REST
-  mobile    React Native, Flutter/Dart, Kotlin/Jetpack Compose (Android)
+  mobile    React Native, Flutter/Dart, Kotlin/Jetpack Compose (Android), iOS con xtool (vía WSL)
   data      Python + Jupyter (molten/jupytext), pandas/polars/sklearn, DuckDB, VisiData
   devops    Terraform, Kubernetes, Helm
   ai        Claude Code, Codex, Gemini CLI, OpenCode, Herdr
   security  nmap, wireshark, trivy, gitleaks, age, sops, mitmproxy
-  extra     PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX
+  extra     PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX, Zig, Typst, Clojure, Solidity
 '@ -ForegroundColor Cyan
-  $ans = Read-Host "? Perfiles (Enter = $($DefaultProfiles -join ','), o 'all')"
+  Write-Host '  ultimate  TODOS los anteriores a la vez: el IDE completo, todo a mano (más descargas y espacio)' -ForegroundColor Green
+  $ans = Read-Host "? Perfiles (Enter = $($DefaultProfiles -join ','), o 'ultimate')"
   if ($ans) {
     $ProfilesExplicit = $true
-    $Profiles = if ($ans -eq 'all') { $AllProfiles } else { @($ans -split '[,\s]+' | Where-Object { $_ }) }
+    $Profiles = Expand-NeonProfiles @($ans.ToLower() -split '[,\s]+' | Where-Object { $_ })
   }
   else { $Profiles = $DefaultProfiles }
 }
@@ -211,6 +216,21 @@ function Install-Packages {
     if (Confirm-Neon '¿Instalar Android Studio (SDK + emulador, ~3 GB, pide admin)?' $false) {
       winget install --id Google.AndroidStudio -e --source winget
     }
+  }
+  # iOS sin Mac: xtool (github.com/xtool-org/xtool) corre en Linux, así que en Windows va
+  # dentro de WSL. `neon phone run` en un proyecto xtool ya lo llama vía wsl.exe.
+  if (Test-Profile 'mobile') {
+    $distros = @()
+    if (Test-Cmd wsl.exe) {
+      $list = @(wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
+      if ($LASTEXITCODE -eq 0) { $distros = $list } # sin distros, wsl.exe imprime ayuda y sale con error
+    }
+    if ($distros.Count -gt 0) {
+      Write-Info "iOS: xtool corre dentro de WSL ($($distros[0])). Instálalo ahí con el perfil mobile:"
+      Write-Host '  wsl -- bash -c "curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.sh | bash -s -- --profiles mobile --yes"' -ForegroundColor DarkGray
+      Write-Host '  y para el iPhone por USB: winget install usbipd  ·  usbipd attach --wsl --busid <id>' -ForegroundColor DarkGray
+    }
+    else { Write-Info 'iOS: xtool necesita WSL. Instálalo con "wsl --install" (pide reiniciar) y corre install.sh dentro con el perfil mobile.' }
   }
 
   Write-Step 'Módulos de PowerShell'
@@ -355,12 +375,12 @@ function Set-NeonLinks {
 }
 
 function Write-NeonSettings {
-  $file = Join-Path $HOME '.config\neon\settings.json'
+  $file = if ($env:NEON_SETTINGS) { $env:NEON_SETTINGS } else { Join-Path $HOME '.config\neon\settings.json' }
   New-Item -ItemType Directory -Force -Path (Split-Path $file -Parent) | Out-Null
   if ((Test-Path $file) -and -not $ProfilesExplicit) { Write-Ok "Conservo tus ajustes: $file"; return }
   $obj = if (Test-Path $file) { Get-Content $file -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
   $prof = [ordered]@{}
-  foreach ($p in 'web', 'backend', 'mobile', 'data', 'devops', 'ai', 'extra') { $prof[$p] = (Test-Profile $p) }
+  foreach ($p in 'web', 'backend', 'mobile', 'data', 'devops', 'ai', 'extra', 'ultimate') { $prof[$p] = (Test-Profile $p) }
   $obj | Add-Member -NotePropertyName profiles -NotePropertyValue ([pscustomobject]$prof) -Force
   # UTF-8 sin BOM (Windows PowerShell 5.1 agrega BOM con -Encoding UTF8)
   [IO.File]::WriteAllText($file, ($obj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding $false))

@@ -24,7 +24,7 @@ function Invoke-Doctor {
   Write-Host "Neon Vim Ultimate · $NeonHome`n" -ForegroundColor Cyan
   $tools = 'nvim', 'git', 'gh', 'herdr', 'pwsh', 'wezterm', 'starship', 'lazygit', 'lazydocker', 'lazysql', 'yazi', 'rg', 'fd',
   'fzf', 'bat', 'eza', 'zoxide', 'delta', 'tree-sitter', 'gcc', 'node', 'npm', 'uv', 'python', 'java', 'mvn', 'gradle', 'go',
-  'kotlin', 'flutter', 'dart', 'sqlite3', 'duckdb', 'docker', 'claude', 'codex', 'gemini', 'opencode', 'nmap', 'trivy', 'gitleaks'
+  'kotlin', 'flutter', 'dart', 'adb', 'scrcpy', 'sqlite3', 'duckdb', 'docker', 'claude', 'codex', 'gemini', 'opencode', 'nmap', 'trivy', 'gitleaks'
   foreach ($t in $tools) {
     $cmd = Get-Command $t -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd) {
@@ -40,6 +40,10 @@ function Invoke-Doctor {
   $venv = Join-Path $env:LOCALAPPDATA 'neon\venv\Scripts\python.exe'
   if (Test-Path $venv) { Write-Host '  ✔ venv python3 de Neovim' -ForegroundColor Green } else { Write-Host '  ✘ venv python3 de Neovim (neon install -NoNvimSync)' -ForegroundColor Red }
   if (Test-Path $Settings) { Write-Host "  ✔ ajustes: $Settings" -ForegroundColor Green }
+  # iOS sin Mac: xtool vive dentro de WSL
+  $xtool = if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { (wsl.exe -- bash -lc 'command -v xtool' 2>$null | Out-String) -replace "`0", '' } else { '' }
+  if ($LASTEXITCODE -eq 0 -and $xtool -match '/xtool\s*$') { Write-Host '  ✔ xtool en WSL (iOS: neon phone run)' -ForegroundColor Green }
+  else { Write-Host '  · xtool en WSL (iOS sin Mac: install.sh -Profiles mobile dentro de WSL)' -ForegroundColor Yellow }
   Write-Host "`nDentro de Neovim: :LazyHealth  ·  :checkhealth  ·  :Mason"
 }
 

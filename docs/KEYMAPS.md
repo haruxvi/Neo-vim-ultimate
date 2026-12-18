@@ -140,7 +140,8 @@ Con Claude Code corriendo en un panel de Herdr, escribe `/ide` y conéctalo a Ne
 |---|---|
 | `<leader>Me` | arrancar un emulador Android o simulador iOS y dejarlo al lado del código |
 | `<leader>Mm` | reflejar un Android real (USB o Wi-Fi) con scrcpy |
-| `<leader>Mr` | correr la app del proyecto en el teléfono (Flutter, Expo, React Native, Android, KMP, Capacitor) |
+| `<leader>Mr` | correr la app del proyecto en el teléfono (iOS con xtool, Flutter, Expo, React Native, Android, KMP, Capacitor) |
+| `<leader>Mb` | solo compilar la app (`xtool dev build`, `flutter build`, `gradlew assembleDebug`...) |
 | `<leader>Ml` | logs del teléfono (logcat / simulador) |
 | `<leader>Ms` | captura de pantalla a `./screenshots/` |
 | `<leader>Mx` | cerrar el teléfono acoplado |
@@ -160,6 +161,17 @@ Con Claude Code corriendo en un panel de Herdr, escribe `/ide` y conéctalo a Ne
 | clic derecho | menú con definición, referencias, renombrar, acción de código, formatear, `@mención` y navegador |
 | `<leader>;` | breadcrumbs: saltar a un símbolo de la barra superior |
 | `<leader>cs` | outline de símbolos |
+
+## Refactorizar y documentar (como un IDE)
+
+| Atajo | Acción |
+|---|---|
+| `<leader>rs` | elegir refactorización (normal o selección) |
+| `<leader>rf` / `<leader>rF` | extraer función / extraer función a otro archivo (selección) |
+| `<leader>rx` / `<leader>ri` | extraer variable / inline de variable |
+| `<leader>rp` / `<leader>rP` / `<leader>rc` | print de depuración de la variable / de la ubicación / limpiarlos |
+| `<leader>cn` | generar Javadoc, JSDoc, docstring o LuaDoc de la función o clase |
+| `<leader>ca` / `<leader>cr` | acciones de código del LSP (organizar imports, implementar interfaz...) / renombrar |
 
 ## Data science (`\` = localleader)
 

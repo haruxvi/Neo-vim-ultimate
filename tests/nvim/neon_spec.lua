@@ -89,6 +89,11 @@ local function test(name, fn)
     stats.fail = stats.fail + 1
     failures[#failures + 1] = name
     out(("  ✘ %s\n      %s"):format(name, (tostring(err):gsub("\n", "\n      "))))
+    -- En GitHub Actions el fallo queda como anotación (legible sin bajar los logs)
+    if vim.env.GITHUB_ACTIONS == "true" then
+      local msg = tostring(err):gsub("%%", "%%25"):gsub("\r", ""):gsub("\n", "%%0A"):sub(1, 1500)
+      io.stdout:write(("::error title=Neovim · %s::%s\n"):format(name:gsub("[:,]", " "), msg))
+    end
   end
   pcall(vim.cmd, "silent! stopinsert")
   pcall(vim.cmd, "silent! only!")
@@ -226,16 +231,8 @@ end
 --- Windows con Smart App Control / Device Guard: los binarios compilados localmente sin
 --- firma (gopls de Mason, gofumpt, lazygit...) pueden quedar bloqueados por el sistema.
 local function sac_blocked(bin)
-  if not is_win then
-    return false
-  end
-  local exe = vim.fn.exepath(bin)
-  if exe == "" then
-    exe = vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "bin", bin .. ".cmd")
-  end
-  local res = run({ exe, "version" })
-  local text = (res.stdout or "") .. (res.stderr or "")
-  return text:find("Device Guard", 1, true) ~= nil or text:find("Smart App Control", 1, true) ~= nil
+  pcall(require("lazy").load, { plugins = { "mason.nvim" } }) -- mason/bin en el PATH
+  return require("neon.utils").blocked_by_os(bin)
 end
 
 -- Sin UI no existe el evento UIEnter, y lazy.nvim dispara VeryLazy desde ahí: es cuando
@@ -273,25 +270,33 @@ test("lazy.nvim: todos los plugins instalados", function()
     end
   end
   eq(missing, {}, "plugins sin instalar")
-  ok(require("lazy").stats().count >= 80, "menos de 80 plugins: " .. require("lazy").stats().count)
+  -- Con todos los perfiles apagados (CI: --profiles none) queda solo el núcleo
+  local any = false
+  for _, on in pairs(neon.settings.profiles) do
+    any = any or on == true
+  end
+  local min = any and 80 or 50
+  ok(require("lazy").stats().count >= min, ("menos de %d plugins: %d"):format(min, require("lazy").stats().count))
 end)
 
 test("tiempo de arranque razonable (< 400 ms)", function()
   local st = require("lazy").stats().startuptime
-  -- Si el equipo está ocupado el arranque de esta instancia no es representativo:
-  -- se mide de nuevo en Neovims limpios y vale el mejor de 3
-  if st >= 400 then
+  -- Sin UI, lazy.nvim a veces no alcanza a medir (0) y con el equipo ocupado esta instancia
+  -- no es representativa: se mide en Neovims limpios con --startuptime y vale el mejor de 3
+  if st <= 0 or st >= 400 then
+    local best
     for _ = 1, 3 do
-      local res = run({
-        vim.v.progpath,
-        "--headless",
-        "-c",
-        "lua io.stdout:write(string.format('%.0f', require('lazy').stats().startuptime))",
-        "-c",
-        "qa!",
-      }, { stdin = "" })
-      st = math.min(st, tonumber((res.stdout or ""):match("%d+")) or st)
+      local log = vim.fn.tempname()
+      run({ vim.v.progpath, "--headless", "--startuptime", log, "-c", "qa!" }, { stdin = "" })
+      for _, line in ipairs(vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}) do
+        local ms = tonumber(line:match("^(%d+%.%d+)%s+%d+%.%d+:%s+%-%-%- NVIM STARTED %-%-%-"))
+        if ms then
+          best = math.min(best or ms, ms)
+        end
+      end
     end
+    ok(best, "no pude medir el arranque con --startuptime")
+    st = best
   end
   out(("      arranque: %.0f ms"):format(st))
   ok(st < 400, ("arranque lento: %.0f ms"):format(st))
@@ -311,6 +316,32 @@ test("settings.json leído con perfiles", function()
     eq(type(s.profiles[p]), "boolean", "perfil " .. p)
   end
   eq(s.colorscheme, "solarized-osaka")
+end)
+
+test("perfil ultimate: enciende todos los perfiles y sus extras", function()
+  local expanded = neon.expand_profiles({ ultimate = true })
+  for name in pairs(neon.defaults.profiles) do
+    eq(expanded[name], true, "ultimate no encendió " .. name)
+  end
+  local saved = neon.settings.profiles
+  neon.settings.profiles = expanded
+  local okk, specs = pcall(neon.extras)
+  neon.settings.profiles = saved
+  ok(okk, tostring(specs))
+  local imports = vim.tbl_map(function(s)
+    return s.import
+  end, specs)
+  for _, extra in ipairs({
+    "lang.java",
+    "lang.typescript",
+    "lang.python",
+    "lang.php",
+    "lang.zig",
+    "lang.terraform",
+    "editor.refactoring",
+  }) do
+    ok(vim.tbl_contains(imports, "lazyvim.plugins.extras." .. extra), "ultimate sin " .. extra)
+  end
 end)
 
 test("extras de LazyVim según perfiles", function()
@@ -1022,6 +1053,10 @@ for _, f in ipairs(format_cases) do
     if not has(bin) and vim.fn.filereadable(mason) == 0 then
       skip(bin .. " no está instalado")
     end
+    -- Go: goimports y gofumpt son binarios sin firma; si Windows bloquea los dos no hay con qué
+    if bin == "go" and sac_blocked("goimports") and sac_blocked("gofumpt") then
+      skip("Smart App Control bloquea goimports y gofumpt")
+    end
     local result = format_file(f[2], f[3])
     contains(result, f[4], "no formateó como se esperaba")
   end)
@@ -1454,6 +1489,7 @@ test("neon phone: dispositivos en JSON y detección de proyectos móviles", func
   local list, res = node_json("neon-mobile.mjs", { "list", "--json" })
   ok(type(list) == "table", "list --json no devolvió JSON: " .. (res.stdout or "") .. (res.stderr or ""))
   local cases = {
+    xtool = { "xtool.yml", "version: 1\nbundleID: com.example.Hello\n" }, -- iOS sin Xcode
     flutter = { "pubspec.yaml", "name: demo\n" },
     expo = { "package.json", '{"dependencies":{"expo":"~52.0.0","react-native":"0.76.0"}}' },
     ["react-native"] = { "package.json", '{"dependencies":{"react-native":"0.76.0"}}' },
@@ -1536,6 +1572,18 @@ test("conflicto de merge real: se marca y se resuelve como en VS Code", function
   vim.cmd("cclose")
   vim.cmd("cd -")
   vim.api.nvim_buf_delete(buf, { force = true })
+end)
+
+test("conflictos: al resolver vuelven los atajos que tapaban (]x de las celdas)", function()
+  local conflicts = require("neon.conflicts")
+  local buf = scratch("# %%\nx = 1\n<<<<<<< HEAD\na = 1\n=======\na = 2\n>>>>>>> rama\n", "python")
+  vim.keymap.set("n", "]x", "<Nop>", { buffer = buf, desc = "celda siguiente (prueba)" })
+  eq(#conflicts.refresh(buf), 1)
+  eq(vim.fn.maparg("]x", "n", false, true).desc, "Conflicto siguiente")
+  vim.api.nvim_win_set_cursor(0, { 4, 0 })
+  conflicts.choose("ours")
+  eq(vim.fn.maparg("]x", "n", false, true).desc, "celda siguiente (prueba)", "no devolvió el ]x anterior")
+  ok(not text(buf):find("<<<<<<<", 1, true), "no resolvió: " .. text(buf))
 end)
 
 test("menú del clic derecho con acciones del LSP y de Neon", function()

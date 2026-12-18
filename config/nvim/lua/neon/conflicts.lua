@@ -70,26 +70,57 @@ local keys = {
   { "<leader>gx0", "none", "Conflicto: ninguno" },
 }
 
+-- Atajos del buffer que se taparon mientras había conflictos (p. ej. ]x/[x de las celdas
+-- de notebook): se devuelven al resolver el último
+local covered = {} ---@type table<integer, table<string, table|false>>
+
 local function set_buffer_keys(buf, on)
+  local maps = {
+    {
+      "]x",
+      function()
+        M.jump(1)
+      end,
+      "Conflicto siguiente",
+    },
+    {
+      "[x",
+      function()
+        M.jump(-1)
+      end,
+      "Conflicto anterior",
+    },
+  }
   for _, k in ipairs(keys) do
-    if on then
-      vim.keymap.set("n", k[1], function()
+    maps[#maps + 1] = {
+      k[1],
+      function()
         M.choose(k[2])
-      end, { buffer = buf, desc = k[3] })
-    else
-      pcall(vim.keymap.del, "n", k[1], { buffer = buf })
-    end
+      end,
+      k[3],
+    }
   end
-  if on then
-    vim.keymap.set("n", "]x", function()
-      M.jump(1)
-    end, { buffer = buf, desc = "Conflicto siguiente" })
-    vim.keymap.set("n", "[x", function()
-      M.jump(-1)
-    end, { buffer = buf, desc = "Conflicto anterior" })
-  else
-    pcall(vim.keymap.del, "n", "]x", { buffer = buf })
-    pcall(vim.keymap.del, "n", "[x", { buffer = buf })
+  covered[buf] = covered[buf] or {}
+  for _, m in ipairs(maps) do
+    local lhs = m[1]
+    if on then
+      if covered[buf][lhs] == nil then
+        local prev = vim.api.nvim_buf_call(buf, function()
+          return vim.fn.maparg(lhs, "n", false, true)
+        end)
+        covered[buf][lhs] = prev.buffer == 1 and prev or false
+      end
+      vim.keymap.set("n", lhs, m[2], { buffer = buf, desc = m[3] })
+    else
+      pcall(vim.keymap.del, "n", lhs, { buffer = buf })
+      local prev = covered[buf][lhs]
+      if prev then
+        vim.api.nvim_buf_call(buf, function()
+          vim.fn.mapset("n", false, prev)
+        end)
+      end
+      covered[buf][lhs] = nil
+    end
   end
 end
 
@@ -250,6 +281,7 @@ function M.setup()
         timers[ev.buf]:close()
         timers[ev.buf] = nil
       end
+      covered[ev.buf] = nil
     end,
   })
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do

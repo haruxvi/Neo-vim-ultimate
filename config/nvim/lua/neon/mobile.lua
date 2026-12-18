@@ -98,6 +98,11 @@ function M.run()
   in_terminal({ "run" })
 end
 
+--- <leader>Mb: solo compilar (xtool dev build, flutter build, gradlew assembleDebug...)
+function M.build()
+  in_terminal({ "build" })
+end
+
 --- <leader>Ml: logcat / log del simulador
 function M.logs()
   in_terminal({ "logs" }, { win = { position = "right", width = 0.45 } })

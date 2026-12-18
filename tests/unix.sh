@@ -31,6 +31,10 @@ t() { # t "nombre" comando...
     FAIL=$((FAIL + 1))
     FAILED+=("$name")
     printf '  ✘ %s\n%s\n' "$name" "$(printf '%s' "$out" | head -20 | sed 's/^/      /')"
+    # En GitHub Actions el fallo queda como anotación (legible sin bajar los logs)
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+      printf '::error title=Shell · %s::%s\n' "${name//[:,]/ }" "$(printf '%s' "$out" | head -20 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+    fi
   fi
 }
 need() { has "$1" || { echo "$1 no está instalado"; exit 77; }; }
@@ -199,6 +203,15 @@ case_idempotent() {
 }
 t "install.sh --link-only es idempotente" case_idempotent
 
+case_ultimate() {
+  local file="$TMP/settings-ultimate.json" p
+  NEON_SETTINGS="$file" bash "$REPO/install.sh" --profiles ultimate --link-only --yes >/dev/null 2>&1 || exit 1
+  for p in web backend mobile data devops ai extra ultimate; do
+    grep -q "\"$p\": true" "$file" || { echo "perfil $p no quedó activo: $(cat "$file")"; exit 1; }
+  done
+}
+t "install.sh --profiles ultimate guarda todos los perfiles" case_ultimate
+
 case_doctor() {
   bash "$REPO/bin/neon" doctor | grep -q "nvim" || exit 1
 }
@@ -243,6 +256,24 @@ case_web_list() {
 }
 t "neon web: navegadores en JSON y error claro si no existe" case_web_list
 
+case_web_shell_quote() {
+  need node
+  local url='https://x.dev/?a=1&b=2;$(whoami) `id` '"'"'q' line got
+  line="$(NEON_URL="$url" node -e "import('$WEB').then(m => console.log(m.shellLine(['printf', '%s', process.env.NEON_URL], false)))")"
+  got="$(sh -c "$line")"
+  [[ $got == "$url" ]] || { echo "la shell recibió: $got (línea: $line)"; exit 1; }
+}
+t "neon web: URL con & ; \$( ) llega intacta a la shell (sin inyección)" case_web_shell_quote
+
+case_web_settings_guard() {
+  need node
+  local file="$TMP/settings-roto.json" out
+  printf '{ "profiles": { "web": true }, }' >"$file"
+  out="$(NEON_SETTINGS="$file" node "$WEB" --default firefox 2>&1)" && { echo "debió fallar"; exit 1; }
+  [[ $out == *"no es JSON"* && "$(cat "$file")" == '{ "profiles": { "web": true }, }' ]] || { echo "salida: $out"; exit 1; }
+}
+t "neon web --default no pisa un settings.json con errores" case_web_settings_guard
+
 case_web_servers() {
   need node
   need python3
@@ -284,9 +315,10 @@ t "neon phone: emuladores y teléfonos (SDK simulado)" case_phone
 case_phone_projects() {
   need node
   local kind dir got
-  for kind in flutter expo react-native capacitor; do
+  for kind in xtool flutter expo react-native capacitor; do
     dir="$TMP/mob-$kind" && mkdir -p "$dir"
     case $kind in
+      xtool) printf 'version: 1\nbundleID: com.example.Hello\n' >"$dir/xtool.yml" ;;
       flutter) echo "name: demo" >"$dir/pubspec.yaml" ;;
       expo) echo '{"dependencies":{"expo":"~52.0.0"}}' >"$dir/package.json" ;;
       react-native) echo '{"dependencies":{"react-native":"0.76.0"}}' >"$dir/package.json" ;;
@@ -295,6 +327,8 @@ case_phone_projects() {
     got="$(cd "$dir" && node "$PHONE" run --dry-run --json | json_field type)"
     [[ $got == "$kind" ]] || { echo "$kind → $got"; exit 1; }
   done
+  got="$(cd "$TMP/mob-xtool" && node "$PHONE" build --dry-run --json | json_field cmd)"
+  [[ $got == "xtool dev build" ]] || { echo "xtool build → $got"; exit 1; }
   dir="$TMP/mob-android" && mkdir -p "$dir/app" && touch "$dir/gradlew"
   echo 'android { defaultConfig { applicationId = "com.neon.demo" } }' >"$dir/app/build.gradle.kts"
   got="$(cd "$dir" && node "$PHONE" run --dry-run --json | json_field launch)"
