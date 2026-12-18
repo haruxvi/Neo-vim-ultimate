@@ -56,6 +56,16 @@ end
 -- nombre del mismo filetype llegan al LSP con la misma URI (file:///) y el servidor se queja.
 local scratch_bufs = {}
 
+-- Una ventana flotante (oil, picker, popup) que deja una prueba no debe recibir los :edit
+-- de la siguiente: en CI eso dejó a la prueba de Lua editando dentro de oil
+local function close_floats()
+  for _, w in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(w).relative ~= "" then
+      pcall(vim.api.nvim_win_close, w, true)
+    end
+  end
+end
+
 local function section(title)
   out("\n▌ " .. title)
 end
@@ -96,6 +106,7 @@ local function test(name, fn)
     end
   end
   pcall(vim.cmd, "silent! stopinsert")
+  close_floats()
   pcall(vim.cmd, "silent! only!")
   pcall(vim.cmd, "silent! tabonly!")
   for _, b in ipairs(scratch_bufs) do
@@ -168,6 +179,7 @@ local function write(rel, content)
   return p
 end
 local function open(path)
+  close_floats()
   vim.cmd.edit(vim.fn.fnameescape(path))
   return vim.api.nvim_get_current_buf()
 end
@@ -1469,11 +1481,12 @@ test("neon web: encuentra un dev server real con su <title>", function()
     "--directory",
     vim.fs.joinpath(tmp, "devsrv"),
   })
-  local found
+  local found, list
   local okk, err = pcall(function()
-    for _ = 1, 12 do
+    -- hasta 30 s: el primer arranque de un python nuevo en macOS pasa por la verificación del sistema
+    for _ = 1, 30 do
       wait(1000)
-      local list = node_json("neon-web.mjs", { "--servers", "--json" }) or {}
+      list = node_json("neon-web.mjs", { "--servers", "--json" }) or {}
       found = vim.iter(list):find(function(s)
         return s.port == 5174
       end)
@@ -1483,6 +1496,15 @@ test("neon web: encuentra un dev server real con su <title>", function()
     end
   end)
   server:kill(9)
+  if not found then
+    local res = server:wait(5000)
+    err = ("servidor: código %s · %s · --servers: %s"):format(
+      tostring(res.code),
+      vim.trim((res.stderr or "") .. (res.stdout or "")):sub(1, 400),
+      vim.inspect(list):sub(1, 200)
+    )
+    okk = false
+  end
   ok(okk, tostring(err))
   ok(found, "no detectó el servidor en :5174")
   eq(found.title, "Neon Dev Server", "no leyó el <title>")
