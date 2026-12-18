@@ -6,6 +6,14 @@ export EDITOR=nvim VISUAL=nvim XDG_CONFIG_HOME="$HOME/.config"
 NEON_HOME="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 export NEON_HOME
 
+# Telemetría cero (config/privacy.env) y, si activaste `neon opsec on`, git endurecido
+for f in "$NEON_HOME/config/privacy.env" "$HOME/.config/neon/opsec.env"; do
+  [[ -r $f ]] || continue
+  while IFS='=' read -r k v; do
+    [[ $k =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] && export "$k=$v"
+  done <"$f"
+done
+
 for brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew "$HOME/.linuxbrew/bin/brew"; do
   [[ -x $brew ]] && { eval "$($brew shellenv)"; break; }
 done

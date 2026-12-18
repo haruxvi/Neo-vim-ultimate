@@ -21,6 +21,9 @@ opt.titlestring = "%{fnamemodify(getcwd(), ':t')} — nvim"
 opt.scrolloff = 10
 opt.sidescrolloff = 8
 opt.wrap = false
+-- Seguridad: las modelines (`vim: set ...` dentro de un archivo) son un vector de ataque
+-- clásico al abrir archivos ajenos; exrc ya viene apagado en Neovim
+opt.modeline = false
 opt.inccommand = "split"
 opt.swapfile = false
 opt.writebackup = false

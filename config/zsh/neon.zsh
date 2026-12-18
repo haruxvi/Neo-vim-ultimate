@@ -5,6 +5,14 @@
 export EDITOR=nvim VISUAL=nvim XDG_CONFIG_HOME="$HOME/.config"
 export NEON_HOME="${${(%):-%x}:A:h:h:h}"
 
+# Telemetría cero (config/privacy.env) y, si activaste `neon opsec on`, git endurecido
+for f in "$NEON_HOME/config/privacy.env" "$HOME/.config/neon/opsec.env"; do
+  [[ -r $f ]] || continue
+  while IFS='=' read -r k v; do
+    [[ $k =~ '^[A-Za-z_][A-Za-z0-9_]*$' ]] && export "$k=$v"
+  done <"$f"
+done
+
 for brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew "$HOME/.linuxbrew/bin/brew"; do
   [[ -x $brew ]] && { eval "$($brew shellenv)"; break; }
 done
@@ -13,7 +21,8 @@ path=("$HOME/.local/bin" "$HOME/bin" "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME/.b
 
 # Historial y opciones
 HISTFILE="$HOME/.zsh_history"; HISTSIZE=100000; SAVEHIST=100000
-setopt share_history hist_ignore_all_dups hist_reduce_blanks inc_append_history
+# hist_ignore_space: un comando que empieza con espacio no queda en el historial (OPSEC)
+setopt share_history hist_ignore_all_dups hist_reduce_blanks inc_append_history hist_ignore_space
 setopt auto_cd interactive_comments no_beep
 bindkey -e
 autoload -Uz compinit && compinit -C

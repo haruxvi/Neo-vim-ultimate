@@ -23,6 +23,12 @@ new_cwd = "follow"
 [worktrees]
 directory = "~/.herdr/worktrees"
 
+# Privacidad: sin consultas en segundo plano a herdr.dev (versiones y manifiesto de agentes).
+# Para actualizar: neon update (o herdr update a mano).
+[update]
+version_check = false
+manifest_check = false
+
 [keys]
 goto = "prefix+u" # libera prefix+g para lazygit (como craftzdog)
 reload_config = "prefix+shift+r"

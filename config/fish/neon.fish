@@ -9,6 +9,16 @@ set -gx VISUAL nvim
 set -gx XDG_CONFIG_HOME $HOME/.config
 set -gx NEON_HOME (path resolve (status --current-filename) | path dirname | path dirname | path dirname)
 
+# Telemetría cero (config/privacy.env) y, si activaste `neon opsec on`, git endurecido.
+# (fish ya no guarda en el historial los comandos que empiezan con espacio)
+for f in $NEON_HOME/config/privacy.env $HOME/.config/neon/opsec.env
+    test -r $f; or continue
+    for line in (string match -r '^[A-Za-z_][A-Za-z0-9_]*=.*$' <$f)
+        set -l kv (string split -m1 = -- $line)
+        set -gx $kv[1] $kv[2]
+    end
+end
+
 # Homebrew (macOS Apple Silicon / Linuxbrew)
 for brew in /opt/homebrew/bin/brew /usr/local/bin/brew /home/linuxbrew/.linuxbrew/bin/brew $HOME/.linuxbrew/bin/brew
     if test -x $brew

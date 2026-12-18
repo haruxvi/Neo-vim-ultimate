@@ -327,15 +327,19 @@ else {
     $herdrExe = (Get-Command herdr).Source
     $reporter = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command',
     "while (`$true) { & '$herdrExe' pane report-agent $agentPane --source neontest --agent neontest --state idle *> `$null; Start-Sleep -Milliseconds 200 }"
-    # Con el equipo ocupado el reportero tarda en arrancar: se espera a que Herdr vea el agente
-    for ($i = 0; $i -lt 30; $i++) {
-      $p = (herdr pane list | ConvertFrom-Json).result.panes | Where-Object { $_.pane_id -eq $agentPane }
-      if ($p.agent) { break }
-      Start-Sleep -Milliseconds 500
-    }
+    Start-Sleep -Milliseconds 1200
     $file = Join-Path $hrepo 'README.md'
     $env:NEON_TEST_FILE = $file; $env:NEON_TEST_PANE = $agentPane; $env:NEON_TEST_MSG = 'echo NEONTEST_OK'
-    try { $o = $null | nvim --headless -c "lua dofile([[$((Join-Path $Repo 'tests\nvim\herdr_send.lua') -replace '\\','/')]])" 2>&1 | Out-String }
+    try {
+      # El agente simulado parpadea (la detección por proceso de Herdr borra lo que reporta el
+      # bucle): si el envío cae en ese hueco, se reintenta. Un agente real no parpadea.
+      for ($try = 0; $try -lt 10; $try++) {
+        $o = $null | nvim --headless -c "lua dofile([[$((Join-Path $Repo 'tests\nvim\herdr_send.lua') -replace '\\','/')]])" 2>&1 | Out-String
+        # agent_blocked: con un solo agente listado (el Claude de la prueba del layout IDE) se envía directo a él
+        if ($o -notmatch 'agent_not_ready|agent_blocked|agent_not_found|no listado') { break }
+        Start-Sleep -Milliseconds 400
+      }
+    }
     finally { Stop-Process -Id $reporter.Id -Force -ErrorAction SilentlyContinue }
     Assert ($o -match 'RESULT=Enviado al agente') "Neovim: $o"
     # La shell del panel puede tardar en mostrarlo si el equipo está ocupado (starship, git):

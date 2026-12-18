@@ -34,6 +34,9 @@ config.color_schemes = {
   },
 }
 config.color_scheme = "Neon Osaka"
+-- Privacidad: WezTerm no consulta GitHub por versiones nuevas
+config.check_for_updates = false
+config.show_update_window = false
 
 config.font = wezterm.font_with_fallback({
   "BlexMono Nerd Font",

@@ -28,4 +28,7 @@ git:
   parseEmoji: true
 os:
   editPreset: nvim-remote
+# Privacidad: lazygit no consulta GitHub por versiones nuevas (se actualiza con tu gestor)
+update:
+  method: never
 promptToReturnFromSubprocess: false

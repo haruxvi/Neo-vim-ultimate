@@ -151,6 +151,7 @@ case_versions() {
   local bad=() b
   for b in nvim git gh herdr lazygit lazydocker yazi eza bat delta zoxide starship tmux fish btop glow uv tree-sitter mise node; do
     has "$b" || { bad+=("$b"); continue; }
+    if [[ $b == tmux ]]; then tmux -V >/dev/null 2>&1 || bad+=("$b(exit)"); continue; fi # tmux no tiene --version
     "$b" --version >/dev/null 2>&1 || bad+=("$b(exit)")
   done
   [[ ${#bad[@]} -eq 0 ]] || { echo "fallaron: ${bad[*]}"; exit 1; }
@@ -213,7 +214,10 @@ case_ultimate() {
 t "install.sh --profiles ultimate guarda todos los perfiles" case_ultimate
 
 case_doctor() {
-  bash "$REPO/bin/neon" doctor | grep -q "nvim" || exit 1
+  # sin tubería a grep -q: cortaría la salida y con pipefail la prueba fallaría por eso
+  local out
+  out="$(bash "$REPO/bin/neon" doctor)" || exit 1
+  [[ $out == *nvim* ]] || { echo "$out"; exit 1; }
 }
 t "neon doctor" case_doctor
 

@@ -36,8 +36,13 @@ require("lazy").setup({
     lazy = false,
     version = false, -- usar el último commit (LazyVim lo recomienda)
   },
-  install = { colorscheme = { neon.settings.colorscheme, "tokyonight", "habamax" } },
-  checker = { enabled = true, notify = false }, -- revisa updates sin molestar
+  -- Privacidad: nada consulta GitHub en segundo plano; se actualiza a mano con `neon update`.
+  -- En modo OPSEC tampoco se instala nada al abrir Neovim (solo con `neon sync`).
+  checker = { enabled = false },
+  install = {
+    missing = not (neon.settings.security.opsec and vim.env.NEON_SYNC ~= "1"),
+    colorscheme = { neon.settings.colorscheme, "tokyonight", "habamax" },
+  },
   change_detection = { notify = false },
   ui = { border = "rounded" },
   performance = {

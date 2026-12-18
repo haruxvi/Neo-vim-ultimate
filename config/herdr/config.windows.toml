@@ -23,6 +23,10 @@ default_shell = "pwsh.exe"
 [worktrees]
 directory = "~/.herdr/worktrees"
 
+[update]
+version_check = false
+manifest_check = false
+
 [keys]
 goto = "prefix+u"
 reload_config = "prefix+shift+r"

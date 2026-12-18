@@ -22,6 +22,17 @@
   algorithm = histogram
 [init]
   defaultBranch = main
+# Seguridad: verifica cada objeto que llega (descarta repos manipulados) y no abre repos
+# "bare" escondidos dentro de un proyecto. Las 2 excepciones evitan falsos positivos
+# en repos viejos con modos de archivo con ceros a la izquierda.
+[transfer]
+  fsckObjects = true
+[fetch "fsck"]
+  zeroPaddedFilemode = ignore
+[fsck]
+  zeroPaddedFilemode = ignore
+[safe]
+  bareRepository = explicit
 [push]
   autoSetupRemote = true
 [fetch]

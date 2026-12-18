@@ -6,6 +6,14 @@ $env:NEON_HOME = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $env:EDITOR = 'nvim'
 $env:VISUAL = 'nvim'
 
+# Telemetría cero (config\privacy.env) y, si activaste `neon opsec on`, git endurecido
+foreach ($f in (Join-Path $env:NEON_HOME 'config\privacy.env'), (Join-Path $HOME '.config\neon\opsec.env')) {
+  if (-not (Test-Path $f)) { continue }
+  foreach ($line in Get-Content $f) {
+    if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+  }
+}
+
 foreach ($p in @("$HOME\.local\bin", "$env:NEON_HOME\bin", "$HOME\go\bin", "$HOME\.cargo\bin", "$env:APPDATA\npm", "$HOME\.bun\bin")) {
   if ((Test-Path $p) -and (($env:PATH -split ';') -notcontains $p)) { $env:PATH = "$p;$env:PATH" }
 }
@@ -28,6 +36,16 @@ if (-not (Test-Cmd eza)) { Import-Module Terminal-Icons -ErrorAction SilentlyCon
 if (Get-Module -Name PSReadLine) {
   try {
     Set-PSReadLineOption -EditMode Emacs -BellStyle None -HistoryNoDuplicates
+    # OPSEC: un comando que empieza con espacio no queda en el historial (como bash/zsh/fish).
+    # Se encadena con el filtro de PSReadLine, que ya deja fuera del archivo líneas con secretos.
+    Set-PSReadLineOption -AddToHistoryHandler {
+      param($line)
+      if ($line.StartsWith(' ')) { return $false }
+      if ([Microsoft.PowerShell.PSConsoleReadLine].GetMethod('GetDefaultAddToHistoryOption')) {
+        return [Microsoft.PowerShell.PSConsoleReadLine]::GetDefaultAddToHistoryOption($line)
+      }
+      $true
+    }
     Set-PSReadLineKeyHandler -Chord 'Ctrl+d' -Function DeleteChar
     Set-PSReadLineKeyHandler -Key UpArrow -Function HistorySearchBackward
     Set-PSReadLineKeyHandler -Key DownArrow -Function HistorySearchForward

@@ -193,6 +193,25 @@ local function client(buf, pattern, ms)
     end
     return false
   end)
+  if not found then
+    -- En CI no hay logs a mano: el fallo trae lo necesario para saber por qué
+    local names = vim.tbl_map(function(c)
+      return c.name
+    end, vim.lsp.get_clients({ bufnr = buf }))
+    local log = vim.fn.readfile(vim.lsp.get_log_path(), "", -2000)
+    local hits = vim.tbl_filter(function(l)
+      return l:find(pattern, 1, true) ~= nil and (l:find("ERROR", 1, true) or l:find("WARN", 1, true))
+    end, log)
+    error(
+      ("%s no se conectó · ft=%s · clientes=%s · log: %s"):format(
+        pattern,
+        vim.bo[buf].filetype,
+        table.concat(names, ","),
+        table.concat(vim.list_slice(hits, math.max(1, #hits - 2)), " | "):sub(1, 600)
+      ),
+      0
+    )
+  end
   return found
 end
 local function diag(buf, pattern, ms)

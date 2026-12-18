@@ -5,16 +5,16 @@
 vim.ui.input = function(_, cb)
   cb(vim.env.NEON_TEST_MSG or "hola agente")
 end
+local result = false
 vim.ui.select = function(items, _, cb)
   for _, item in ipairs(items) do
     if item.pane_id == vim.env.NEON_TEST_PANE then
       return cb(item)
     end
   end
-  cb(items[1])
+  -- sin respaldo a items[1]: sería otro agente (p. ej. un Claude esperando input)
+  result = "pane esperado no listado"
 end
-
-local result = false
 local real_notify = vim.notify
 vim.notify = function(msg, level, opts)
   local m = tostring(msg)

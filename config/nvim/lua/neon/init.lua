@@ -51,6 +51,12 @@ M.defaults = {
     treesitter_context = true, -- muestra la función/clase actual arriba
     breadcrumbs = true, -- ruta › clase › función arriba de cada ventana (como VS Code)
   },
+  -- Modo OPSEC (`neon opsec on`): nada sale de tu equipo sin que lo pidas. Sin IA en la
+  -- nube, sin descargas al abrir Neovim, sin formatear al guardar con binarios del proyecto
+  -- y sin funciones de LSP que ejecutan código del proyecto (build scripts, configs JS).
+  security = {
+    opsec = false,
+  },
   -- Navegador acoplado (neon web, <leader>W). El resto de opciones (side, width, tile,
   -- profile, search) las lee lib/neon-web.mjs de este mismo archivo.
   browser = {

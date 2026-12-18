@@ -317,13 +317,17 @@ function M.init()
   if not ok or type(kernels) ~= "table" or #kernels == 0 then
     return vim.cmd("MoltenInit")
   end
+  -- el nombre va como argumento, no dentro de la línea de comando: un "|" no puede inyectar Ex
+  local function init(name)
+    vim.cmd({ cmd = "MoltenInit", args = { name } })
+  end
   local venv = vim.env.VIRTUAL_ENV
   if venv and vim.tbl_contains(kernels, vim.fn.fnamemodify(venv, ":t")) then
-    return vim.cmd("MoltenInit " .. vim.fn.fnamemodify(venv, ":t"))
+    return init(vim.fn.fnamemodify(venv, ":t"))
   end
   vim.ui.select(kernels, { prompt = "Kernel Jupyter" }, function(choice)
     if choice then
-      vim.cmd("MoltenInit " .. choice)
+      init(choice)
     end
   end)
 end

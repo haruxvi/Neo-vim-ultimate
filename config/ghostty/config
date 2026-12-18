@@ -1,6 +1,8 @@
 # ── Neon Vim Ultimate · Ghostty (macOS / Linux) ───────────────────────────
 # Docs: https://ghostty.org/docs/config  ·  recargar: cmd/ctrl+shift+,
 theme = neon-osaka
+# Privacidad: sin chequeo de actualizaciones (macOS; en Linux lo actualiza tu gestor)
+auto-update = off
 
 font-family = "BlexMono Nerd Font"
 font-family = "JetBrainsMono Nerd Font"

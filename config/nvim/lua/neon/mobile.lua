@@ -14,6 +14,7 @@ local kinds = {
   ["android-running"] = "emulador encendido",
   ["android-device"] = "teléfono conectado",
   ["ios-sim"] = "simulador iOS",
+  ["ios-device"] = "iPhone conectado",
 }
 
 ---@param filter? fun(d: table): boolean
@@ -58,7 +59,8 @@ end
 --- <leader>Me: arranca un emulador/simulador y lo acopla
 function M.start()
   pick(function(d)
-    return d.kind ~= "android-device"
+    -- los teléfonos reales no se arrancan: Android se refleja (<leader>Mm), iPhone se usa con xtool (<leader>Mr)
+    return d.kind ~= "android-device" and d.kind ~= "ios-device"
   end, function(d)
     launch("start", d)
   end)

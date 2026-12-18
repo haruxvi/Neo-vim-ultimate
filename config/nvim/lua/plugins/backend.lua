@@ -63,7 +63,12 @@ return {
       end
       local ls = glob("language-server/spring-boot-language-server-*-exec.jar")
       local jars = glob("jars/*.jar")
-      return { ls_path = ls[1], jars = #jars > 0 and jars or nil }
+      return {
+        ls_path = ls[1],
+        jars = #jars > 0 and jars or nil,
+        -- Superficie mínima: sin el servidor MCP embebido, que abre un puerto TCP
+        server = { settings = { ["boot-java"] = { ai = { ["mcp-server-enabled"] = false } } } },
+      }
     end,
   },
   {
