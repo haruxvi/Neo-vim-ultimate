@@ -664,7 +664,22 @@ test("oil abre directorios y sf abre el flotante", function()
     return false
   end)
   ok(floating, "sf no abrió ventana flotante")
+  -- oil carga los directorios en segundo plano. Si termina con su ventana ya cerrada, corre
+  -- BufReadPost en la ventana actual y le pone ft=oil al archivo abierto ahí (pasaba en el CI de
+  -- Windows con la prueba siguiente). Se espera a que termine y sus buffers se borran.
+  local loading = require("oil.loading")
+  local function oil_bufs()
+    return vim.tbl_filter(function(b)
+      return vim.api.nvim_buf_get_name(b):find("^oil://") ~= nil
+    end, vim.api.nvim_list_bufs())
+  end
+  wait(15000, function()
+    return not vim.iter(oil_bufs()):any(loading.is_loading)
+  end)
   pcall(require("oil").close)
+  for _, b in ipairs(oil_bufs()) do
+    pcall(vim.api.nvim_buf_delete, b, { force = true })
+  end
 end)
 
 test("<leader>i alterna inlay hints sin error", function()
@@ -1796,9 +1811,26 @@ test(":checkhealth neon y :NeonFix", function()
   need("node")
   eq(vim.fn.exists(":NeonFix"), 2, "falta :NeonFix")
   vim.cmd("checkhealth neon")
-  local body = text(0)
+  -- el buffer de salud por su filetype (en el CI no siempre queda como el actual) y ya lleno
+  local body = ""
+  local health = function()
+    return vim.tbl_filter(function(b)
+      return vim.bo[b].filetype == "checkhealth"
+    end, vim.api.nvim_list_bufs())
+  end
+  wait(90000, function()
+    for _, b in ipairs(health()) do
+      body = text(b)
+      if body:find("Neovim por dentro", 1, true) then
+        return true
+      end
+    end
+    return false
+  end)
   wait(200) -- LazyVim agrega `q` al buffer de salud con vim.schedule: se borra después
-  vim.cmd("bwipeout!")
+  for _, b in ipairs(health()) do
+    pcall(vim.api.nvim_buf_delete, b, { force = true })
+  end
   contains(body, "Neon Vim Ultimate: sistema")
   contains(body, "Neovim por dentro")
   ok(not body:find("Failed to run healthcheck", 1, true), body)
