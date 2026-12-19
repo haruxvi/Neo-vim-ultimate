@@ -294,9 +294,14 @@ end
 
 -- 3) Remote plugins (molten-nvim usa el provider python3)
 if require("lazy.core.config").plugins["molten-nvim"] then
-  pcall(lazy.load, { plugins = { "molten-nvim" } })
-  local ok_rp = pcall(vim.cmd, "UpdateRemotePlugins")
-  log(ok_rp and "Remote plugins registrados (molten)" or "No pude registrar remote plugins (¿pynvim instalado?)")
+  if vim.fn.has("python3") == 0 then
+    -- Sin un python3 que funcione, UpdateRemotePlugins reescribiría el registro sin molten
+    log("Remote plugins: el provider python3 no funciona (neon fix python); dejo el registro como estaba")
+  else
+    pcall(lazy.load, { plugins = { "molten-nvim" } })
+    local ok_rp = pcall(vim.cmd, "UpdateRemotePlugins")
+    log(ok_rp and "Remote plugins registrados (molten)" or "No pude registrar remote plugins (¿pynvim instalado?)")
+  end
 end
 
 pcall(function()

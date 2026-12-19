@@ -34,6 +34,19 @@ jobs:
             if ($errors) { $errors | ForEach-Object { Write-Error "$f L$($_.Extent.StartLineNumber): $($_.Message)" }; $bad++ }
           }
           exit $bad
+      - name: PowerShell 5.1 (archivos leídos como ANSI, sin BOM)
+        shell: pwsh
+        # Windows PowerShell 5.1 lee los .ps1 sin BOM como Windows-1252: un ━ o → en una cadena
+        # trae bytes que ahí son comillas tipográficas y rompe el script (el BOM rompería `irm | iex`)
+        run: |
+          $cp = [Text.Encoding]::GetEncoding(1252)
+          $bad = 0
+          foreach ($f in 'install.ps1', 'bin/neon.ps1', 'lib/neon-dock.ps1') {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseInput($cp.GetString([IO.File]::ReadAllBytes($f)), [ref]$null, [ref]$errors) | Out-Null
+            if ($errors) { $errors | ForEach-Object { Write-Error "$f L$($_.Extent.StartLineNumber) (como lo lee PowerShell 5.1): $($_.Message)" }; $bad++ }
+          }
+          exit $bad
       - name: stylua
         uses: JohnnyMorganz/stylua-action@v4
         with:

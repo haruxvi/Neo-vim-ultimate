@@ -38,9 +38,14 @@ $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $ProfilesExplicit = [bool]$Profiles
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
-function Write-Step([string]$m) { Write-Host "`n━━ $m" -ForegroundColor Magenta }
-function Write-Info([string]$m) { Write-Host "▸ $m" -ForegroundColor Cyan }
-function Write-Ok([string]$m) { Write-Host "✔ $m" -ForegroundColor Green }
+# Windows PowerShell 5.1 lee este archivo como ANSI (no tiene BOM: con BOM falla `irm | iex`).
+# Símbolos como ━ ▸ ✔ → traen en UTF-8 bytes que en ANSI son comillas tipográficas y cortarían
+# las cadenas: en el código van como [char]. En los comentarios no importa.
+$NeonBar = [string][char]0x2501
+$NeonArrow = [char]0x2192
+function Write-Step([string]$m) { Write-Host "`n$($NeonBar * 2) $m" -ForegroundColor Magenta }
+function Write-Info([string]$m) { Write-Host "$([char]0x25B8) $m" -ForegroundColor Cyan }
+function Write-Ok([string]$m) { Write-Host "$([char]0x2714) $m" -ForegroundColor Green }
 function Write-Warn([string]$m) { Write-Host "! $m" -ForegroundColor Yellow }
 function Test-Cmd([string]$n) { [bool](Get-Command $n -ErrorAction SilentlyContinue) }
 function Confirm-Neon([string]$q, [bool]$default = $true) {
@@ -64,8 +69,10 @@ Update-SessionPath
 
 # ── Repo ─────────────────────────────────────────────────────────────────────
 $NeonHome = $null
-if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'config\nvim'))) {
-  $NeonHome = $PSScriptRoot
+# NEON_INSTALL_ROOT: la segunda etapa de `irm | iex` corre el script clonado como texto (sin $PSScriptRoot)
+$NeonRoot = if ($PSScriptRoot) { $PSScriptRoot } else { $env:NEON_INSTALL_ROOT }
+if ($NeonRoot -and (Test-Path (Join-Path $NeonRoot 'config\nvim'))) {
+  $NeonHome = $NeonRoot
 }
 else {
   if (-not (Test-Cmd git)) {
@@ -78,14 +85,18 @@ else {
     git -C $Dir pull --ff-only
   }
   else {
-    Write-Info "Clonando $NeonRepo → $Dir"
+    Write-Info "Clonando $NeonRepo $NeonArrow $Dir"
     git clone --filter=blob:none $NeonRepo $Dir
     if ($LASTEXITCODE -ne 0) { throw 'No pude clonar el repo' }
   }
   $forward = @{}
   foreach ($k in $PSBoundParameters.Keys) { if ($k -ne 'Dir') { $forward[$k] = $PSBoundParameters[$k] } }
-  try { & (Join-Path $Dir 'install.ps1') @forward }
+  # Se carga como UTF-8: Windows PowerShell 5.1 leería el archivo como ANSI (acentos rotos)
+  $env:NEON_INSTALL_ROOT = $Dir
+  $code = [IO.File]::ReadAllText((Join-Path $Dir 'install.ps1'), [Text.Encoding]::UTF8)
+  try { & ([scriptblock]::Create($code)) @forward }
   finally {
+    Remove-Item Env:NEON_INSTALL_ROOT -ErrorAction SilentlyContinue
     $ErrorActionPreference = $NeonPrevEAP
     $ProgressPreference = $NeonPrevPP
   }
@@ -180,7 +191,7 @@ function Install-ScoopApps([string]$label, [string[]]$apps) {
   }
   $installed = Get-ScoopInstalled
   $failed = @($missing | Where-Object { ($_ -split '/')[-1] -notin $installed })
-  if ($failed) { Write-Warn "No se pudieron instalar ($label): $($failed -join ', ') — continúo" } else { Write-Ok $label }
+  if ($failed) { Write-Warn "No se pudieron instalar ($label): $($failed -join ', '); continúo" } else { Write-Ok $label }
   Update-SessionPath
 }
 
@@ -342,7 +353,7 @@ function Install-AI {
   }
   if ((Test-Cmd herdr) -and -not $SkipAgentIntegrations -and (Confirm-Neon '¿Instalar integraciones de Herdr (hooks de estado/sesión) para los agentes detectados?' $true)) {
     foreach ($a in 'claude', 'codex', 'opencode') {
-      if (Test-Cmd $a) { herdr integration install $a *> $null; if ($LASTEXITCODE -eq 0) { Write-Ok "herdr ↔ $a" } else { Write-Warn "herdr integration $a" } }
+      if (Test-Cmd $a) { herdr integration install $a *> $null; if ($LASTEXITCODE -eq 0) { Write-Ok "herdr $([char]0x2194) $a" } else { Write-Warn "herdr integration $a" } }
     }
   }
   Write-Ok 'Agentes: claude, codex, gemini, opencode · orquestador: herdr'
