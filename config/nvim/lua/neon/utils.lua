@@ -121,13 +121,16 @@ function M.blocked_by_os(cmd)
       local okk, res = pcall(function()
         return vim.system({ exe, "--version" }, { stdin = "", text = true }):wait(5000)
       end)
-      local out = (okk and res) and ((res.stdout or "") .. (res.stderr or "")) or ""
-      blocked[cmd] = (okk and res ~= nil)
-        and (
-          res.code == M.SAC_EXIT
+      if not okk then
+        -- Windows no dejó ni crear el proceso: libuv no conoce ese error y lo llama UNKNOWN
+        blocked[cmd] = tostring(res):find("UNKNOWN", 1, true) ~= nil
+      else
+        local out = (res.stdout or "") .. (res.stderr or "")
+        blocked[cmd] = res.code == M.SAC_EXIT
           or out:find("Device Guard", 1, true) ~= nil
           or out:find("Application Control", 1, true) ~= nil
-        )
+          or out:find("Control de aplicaciones", 1, true) ~= nil
+      end
       if blocked[cmd] then
         vim.schedule(function()
           vim.notify(

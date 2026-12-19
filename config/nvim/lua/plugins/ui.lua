@@ -139,7 +139,7 @@ return {
       indent = { enabled = true },
       words = { enabled = true },
       statuscolumn = { enabled = true },
-      image = { enabled = not neon.is_win },
+      image = { enabled = not neon.is_win and not neon.opsec }, -- OPSEC: sin ImageMagick ni imágenes remotas (píxeles de rastreo)
       explorer = { replace_netrw = false }, -- oil.nvim maneja directorios
       picker = {
         sources = {

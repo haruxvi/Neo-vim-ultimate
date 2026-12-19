@@ -18,6 +18,7 @@ return {
         { "<leader>W", group = "web / navegador", icon = { icon = "󰖟 ", color = "cyan" } },
         { "<leader>M", group = "móvil / teléfono", icon = { icon = "󰄜 ", color = "green" } },
         { "<leader>gx", group = "conflictos", icon = { icon = " ", color = "red" } },
+        { "<leader>k", group = "contenedores (compose)", icon = { icon = " ", color = "blue" } },
       },
     },
   },

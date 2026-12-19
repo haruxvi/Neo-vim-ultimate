@@ -163,6 +163,15 @@ return {
           sources = { organizeImports = { starThreshold = 9999, staticStarThreshold = 9999 } },
         },
       })
+      -- OPSEC: importar con Gradle/Maven ejecuta el build del proyecto y baja dependencias
+      if neon.opsec then
+        opts.settings.java = vim.tbl_deep_extend("force", opts.settings.java, {
+          import = { gradle = { enabled = false }, maven = { enabled = false } },
+          configuration = { updateBuildConfiguration = "disabled" },
+          eclipse = { downloadSources = false },
+          maven = { downloadSources = false },
+        })
+      end
     end,
   },
 
@@ -201,6 +210,20 @@ return {
         opts.dap = {
           adapter = require("rustaceanvim.config").get_codelldb_adapter(vim.fn.exepath("codelldb"), vim.fn.expand(lib)),
         }
+      end
+      -- OPSEC: build.rs y las macros procedurales son código del proyecto; cargo, sin red
+      if neon.opsec then
+        opts = vim.tbl_deep_extend("force", opts or {}, {
+          server = {
+            default_settings = {
+              ["rust-analyzer"] = {
+                cargo = { buildScripts = { enable = false }, extraEnv = { CARGO_NET_OFFLINE = "true" } },
+                procMacro = { enable = false },
+                checkOnSave = false,
+              },
+            },
+          },
+        })
       end
       vim.g.rustaceanvim = vim.tbl_deep_extend("keep", vim.g.rustaceanvim or {}, opts or {})
       if vim.fn.executable("rust-analyzer") == 0 then

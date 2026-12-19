@@ -104,7 +104,56 @@ return {
           capabilities = { workspace = { didChangeWatchedFiles = { dynamicRegistration = true } } },
         }
       end
+
+      -- Kubernetes: los manifiestos de las carpetas de siempre se validan con su esquema en yamlls
+      if neon.has_profile("devops") and opts.servers.yamlls then
+        local k8s = { "*.k8s.yaml", "*.k8s.yml" }
+        for _, dir in ipairs({ "k8s", "kubernetes", "kube", "manifests" }) do
+          vim.list_extend(k8s, { dir .. "/**/*.yaml", dir .. "/**/*.yml" })
+        end
+        local own = type(opts.servers.yamlls) == "table" and opts.servers.yamlls or {}
+        opts.servers.yamlls =
+          vim.tbl_deep_extend("force", own, { settings = { yaml = { schemas = { kubernetes = k8s } } } })
+      end
+
+      -- OPSEC: abrir un proyecto no ejecuta su código ni baja sus dependencias
+      if neon.opsec then
+        -- cargan y ejecutan configs del proyecto: eslint.config.js, tailwind.config.js, svelte.config.js, Gradle
+        for _, name in ipairs({ "eslint", "tailwindcss", "svelte", "kotlin_lsp" }) do
+          if opts.servers[name] ~= nil then
+            opts.servers[name] = { enabled = false }
+          end
+        end
+        local function settings(name, extra)
+          if opts.servers[name] ~= nil then
+            local own = type(opts.servers[name]) == "table" and opts.servers[name] or {}
+            opts.servers[name] = vim.tbl_deep_extend("force", own, { settings = extra })
+          end
+        end
+        settings("vtsls", { typescript = { disableAutomaticTypeAcquisition = true } }) -- sin bajar @types de npm
+        settings("gopls", { gopls = { env = { GOPROXY = "off", GOTOOLCHAIN = "local" } } }) -- ni módulos ni toolchains
+        -- JSON/YAML: sin esquemas de SchemaStore ni de Kubernetes, que se descargan de internet al abrir
+        for _, name in ipairs({ "jsonls", "yamlls" }) do
+          if type(opts.servers[name]) == "table" then
+            opts.servers[name].before_init = function() end
+          end
+        end
+        settings("yamlls", { yaml = { schemaDownload = { enable = false } } })
+      end
     end,
+  },
+
+  -- OPSEC: LazyVim instala con mason-lspconfig los servidores que falten al abrir Neovim; aquí no
+  {
+    "mason-org/mason-lspconfig.nvim",
+    optional = true,
+    config = neon.offline() and function()
+      local mlsp = require("mason-lspconfig")
+      local setup = mlsp.setup
+      mlsp.setup = function(o)
+        return setup(vim.tbl_extend("force", o or {}, { ensure_installed = {} }))
+      end
+    end or nil,
   },
 
   -- Mason: herramientas extra que no traen los extras
@@ -117,8 +166,12 @@ return {
       if neon.has_profile("web") or neon.has_profile("mobile") then
         vim.list_extend(opts.ensure_installed, { "html-lsp", "css-lsp", "emmet-language-server", "prettierd" })
       end
-      opts.ensure_installed = uniq(opts.ensure_installed)
+      opts.ensure_installed = neon.offline() and {} or uniq(opts.ensure_installed)
     end,
+    -- OPSEC: sin mason-registry.refresh() (consulta GitHub una vez al día) ni instalaciones al abrir
+    config = neon.offline() and function(_, opts)
+      require("mason").setup(opts)
+    end or nil,
   },
 
   -- Treesitter: parsers de todos los stacks
@@ -169,7 +222,7 @@ return {
       if neon.has_profile("mobile") then
         vim.list_extend(opts.ensure_installed, { "dart", "swift", "objc" })
       end
-      opts.ensure_installed = uniq(opts.ensure_installed)
+      opts.ensure_installed = neon.offline() and {} or uniq(opts.ensure_installed) -- OPSEC: sin compilar al abrir
     end,
   },
 
@@ -183,6 +236,8 @@ return {
         documentation = { auto_show = true, auto_show_delay_ms = 200, window = { border = "rounded" } },
       },
       signature = { window = { border = "rounded" } },
+      -- OPSEC: el binario de búsqueda difusa no se descarga al abrir (lo trae `neon sync`)
+      fuzzy = neon.offline() and { prebuilt_binaries = { download = false } } or nil,
     },
   },
 

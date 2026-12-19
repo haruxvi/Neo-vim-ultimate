@@ -42,7 +42,11 @@ opt.ignorecase = true
 opt.smartcase = true
 opt.updatetime = 200
 opt.timeoutlen = 400
-opt.exrc = true -- carga .nvim.lua confiable del proyecto
+opt.exrc = not neon.opsec -- .nvim.lua del proyecto (Neovim pide confirmarlo); con OPSEC, nunca
+-- OPSEC: formatear al guardar ejecuta configs del proyecto (prettier.config.js...); a mano sí (<leader>cf)
+if neon.opsec then
+  vim.g.autoformat = false
+end
 opt.iskeyword:append("-")
 opt.path:append("**")
 -- Sin *.jar ni *.class: wildignore también filtra expand()/glob() y rompería jdtls

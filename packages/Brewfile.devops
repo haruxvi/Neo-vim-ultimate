@@ -6,3 +6,6 @@ brew "helm"
 brew "k9s"
 brew "ansible"
 brew "dive"
+brew "kubectx" # kubectx / kubens: cambiar de clúster y namespace
+brew "stern"   # logs de varios pods a la vez
+brew "kind"    # clústeres locales sobre Docker

@@ -15,3 +15,5 @@ config/tmux/local.conf
 
 # Estado local de plugins de agentes
 .anchor/
+# Caché de Python (los paneles de Spyder del kernel, config/jupyter)
+__pycache__/

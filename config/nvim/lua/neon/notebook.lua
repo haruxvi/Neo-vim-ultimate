@@ -173,6 +173,9 @@ function M.setup()
     return
   end
   M._did_setup = true
+  -- Los kernels heredan esta variable: así cargan la ayuda de Spyder aunque no sean neon-ds
+  vim.env.NEON_SPYDER =
+    vim.fs.normalize(vim.fs.joinpath(require("neon.web").root(), "config", "jupyter", "neon_spyder.py"))
   local group = vim.api.nvim_create_augroup("neon_notebook", { clear = true })
   vim.api.nvim_create_autocmd("User", {
     group = group,
@@ -236,6 +239,102 @@ local function eval_range(s, e)
       end)
     )
   end
+end
+
+-- ── Paneles de Spyder: variables, datos y gráficos (config/jupyter/neon_spyder.py) ──
+
+--- Evalúa código en el kernel del buffer, con la ayuda de Spyder cargada
+---@return boolean
+local function spyder_eval(code)
+  if not molten_ready() then
+    return false
+  end
+  if #running(true) == 0 then
+    vim.notify("Primero inicia un kernel: \\mi", vim.log.levels.WARN)
+    return false
+  end
+  -- neon-ds la trae al arrancar (PYTHONSTARTUP); otro kernel la carga aquí. Sin comillas dobles
+  -- ni barras: el código pasa dos veces por la línea de comandos de Neovim.
+  local load = "exec(open(__import__('os').environ['NEON_SPYDER'], encoding='utf-8').read()) "
+    .. "if '_neon' not in globals() else None; "
+  vim.cmd("MoltenEvaluateArgument " .. load .. code)
+  return true
+end
+
+--- Explorador de variables, como el de Spyder: nombre, tipo, tamaño y valor
+function M.variables()
+  spyder_eval("_neon.variables()")
+end
+
+--- El DataFrame / array / lista bajo el cursor, como tabla en VisiData (o csvview)
+function M.view_data()
+  local name = vim.fn.expand("<cword>")
+  if not name:match("^[%a_][%w_]*$") then
+    return vim.notify("Pon el cursor sobre una variable (DataFrame, array, lista...)", vim.log.levels.WARN)
+  end
+  local file = vim.fs.normalize(vim.fs.joinpath(vim.fn.stdpath("cache") --[[@as string]], "neon-data", name .. ".csv"))
+  if file:find("'", 1, true) then
+    return vim.notify("La ruta de la caché tiene comillas: no puedo exportar ahí", vim.log.levels.ERROR)
+  end
+  os.remove(file)
+  if not spyder_eval(("_neon.export(%s, r'%s')"):format(name, file)) then
+    return
+  end
+  local timer = assert(vim.uv.new_timer())
+  local tries = 0
+  timer:start(
+    200,
+    200,
+    vim.schedule_wrap(function()
+      tries = tries + 1
+      local ready = vim.uv.fs_stat(file) ~= nil
+      if not ready and tries < 100 then
+        return
+      end
+      timer:stop()
+      timer:close()
+      if not ready then
+        return vim.notify(name .. " no se exportó: mira la salida del kernel", vim.log.levels.WARN)
+      end
+      if vim.fn.executable("vd") == 1 then
+        Snacks.terminal(
+          { "vd", file },
+          { win = { position = "float", border = "rounded", title = " " .. name .. " " } }
+        )
+      else
+        vim.cmd.edit(vim.fn.fnameescape(file)) -- csvview la muestra como tabla
+      end
+    end)
+  )
+end
+
+--- Los gráficos de la sesión, del más nuevo al más viejo (el panel Plots de Spyder)
+function M.plots()
+  local dir = vim.fs.joinpath(require("neon").paths.data, "plots")
+  local items = {}
+  for name, kind in vim.fs.dir(dir) do
+    if kind == "file" and name:match("%.png$") then
+      items[#items + 1] = { text = name, file = vim.fs.joinpath(dir, name) }
+    end
+  end
+  if #items == 0 then
+    return vim.notify("Todavía no hay gráficos: cada figura que muestre el kernel queda aquí")
+  end
+  table.sort(items, function(a, b)
+    return a.text > b.text -- el nombre es la hora: AAAAMMDD-HHMMSS-n.png
+  end)
+  Snacks.picker.pick({
+    title = "Gráficos · ⏎ abrir",
+    items = items,
+    format = "file",
+    preview = "file", -- en terminales con imágenes (Ghostty, kitty, WezTerm) se ve el gráfico
+    confirm = function(picker, item)
+      picker:close()
+      if item then
+        vim.ui.open(item.file)
+      end
+    end,
+  })
 end
 
 --- Reinicia el kernel del buffer (sus celdas vuelven a esperar a que esté listo)

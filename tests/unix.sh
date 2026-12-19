@@ -85,8 +85,9 @@ case_wt() {
   need zsh
   local repo out
   repo="$(new_repo wt-repo)"
-  out="$(cd "$repo" && zsh -i -c "source '$REPO/config/zsh/neon.zsh'; wt feature/login >/dev/null 2>&1; pwd" 2>/dev/null)"
-  [[ $out == "$TMP/wt-repo-feature-login" ]] || { echo "quedó en: $out"; exit 1; }
+  out="$(cd "$repo" && zsh -i -c "source '$REPO/config/zsh/neon.zsh'; wt feature/login >/dev/null 2>&1; pwd -P" 2>/dev/null)"
+  # rutas físicas: en macOS /var es un enlace a /private/var
+  [[ $out == "$(cd "$TMP" && pwd -P)/wt-repo-feature-login" ]] || { echo "quedó en: $out"; exit 1; }
 }
 t "wt crea un worktree para un agente y entra" case_wt
 
@@ -213,6 +214,14 @@ case_ultimate() {
 }
 t "install.sh --profiles ultimate guarda todos los perfiles" case_ultimate
 
+case_only() {
+  local out
+  out="$(bash "$REPO/install.sh" --only nada --yes 2>&1)" && { echo "aceptó un paso que no existe"; exit 1; }
+  [[ $out == *"Paso desconocido"* ]] || { echo "$out"; exit 1; }
+  bash "$REPO/install.sh" --only links --profiles none --yes >/dev/null 2>&1 || { echo "--only links falló"; exit 1; }
+}
+t "install.sh --only corre pasos sueltos (los usa neon fix)" case_only
+
 case_doctor() {
   # sin tubería a grep -q: cortaría la salida y con pipefail la prueba fallaría por eso
   local out
@@ -220,6 +229,71 @@ case_doctor() {
   [[ $out == *nvim* ]] || { echo "$out"; exit 1; }
 }
 t "neon doctor" case_doctor
+
+# ═════════════════════════════════════════════════════════════════════════════
+section "Problemas comunes (neon doctor / neon fix) y modo OPSEC"
+
+DOCTOR="$REPO/lib/neon-doctor.mjs"
+OPSEC="$REPO/lib/neon-opsec.mjs"
+
+case_doctor_json() {
+  need node
+  node "$DOCTOR" doctor --json | node -e '
+let s = "";
+process.stdin.on("data", (d) => (s += d)).on("end", () => {
+  const o = JSON.parse(s);
+  const ids = o.checks.map((c) => c.id);
+  const lack = ["settings", "links", "nvim", "font", "treesitter", "clipboard", "dock", "privacy", "opsec", "neovim"].filter((id) => !ids.includes(id));
+  const bare = o.checks.filter((c) => c.status === "fail" && !(c.fix && c.fix.label)).map((c) => c.id);
+  if (lack.length || bare.length) {
+    console.log("faltan:", lack.join(" "), "· fallan sin arreglo:", bare.join(" "));
+    process.exit(1);
+  }
+});'
+}
+t "neon doctor: cada problema común trae cómo arreglarlo" case_doctor_json
+
+case_fix_settings() {
+  need node
+  local file="$TMP/fix-settings.json"
+  printf '{\n  // mis perfiles\n  "profiles": { "web": "si", "backed": true, },\n}\n' >"$file"
+  NEON_SETTINGS="$file" node "$DOCTOR" fix settings --yes >/dev/null || { echo "neon fix falló"; exit 1; }
+  node -e '
+const p = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).profiles;
+if (p.web !== true || p.backend !== true || "backed" in p) { console.log(JSON.stringify(p)); process.exit(1); }' "$file" || exit 1
+  compgen -G "$file.bak-*" >/dev/null || { echo "sin respaldo .bak"; exit 1; }
+}
+t "neon fix repara un settings.json roto y deja respaldo" case_fix_settings
+
+case_opsec_git() {
+  need node
+  need git
+  local home="$TMP/opsec-home" repo pwned="$TMP/opsec-pwned" err
+  mkdir -p "$home"
+  # USERPROFILE: en Git Bash (Windows) Node toma la carpeta personal de ahí, no de HOME
+  HOME="$home" USERPROFILE="$home" NEON_SETTINGS="$home/settings.json" node "$OPSEC" on >/dev/null || { echo "neon opsec on falló"; exit 1; }
+  grep -q '"opsec": true' "$home/settings.json" || { echo "settings.json sin security.opsec"; exit 1; }
+  repo="$(new_repo opsec-evil)"
+  # Un .git/config ajeno que ejecuta un comando en cada git status, y un hook que corre al commitear
+  git -C "$repo" config core.fsmonitor "touch '$pwned.fsmonitor'; false"
+  printf '#!/bin/sh\ntouch "%s.hook"\n' "$pwned" >"$repo/.git/hooks/pre-commit"
+  chmod +x "$repo/.git/hooks/pre-commit"
+  (cd "$repo" && git status >/dev/null 2>&1)
+  [[ -e $pwned.fsmonitor ]] || { echo "control: este git no ejecutó core.fsmonitor ni sin OPSEC"; exit 77; }
+  rm -f "$pwned.fsmonitor"
+  # Una shell de verdad con neon.bash, que carga ~/.config/neon/opsec.env
+  HOME="$home" bash -i -c "source '$REPO/config/bash/neon.bash'; cd '$repo' && git status && git commit -q --allow-empty -m opsec" >/dev/null 2>&1
+  [[ ! -e $pwned.fsmonitor ]] || { echo "con OPSEC, git status ejecutó el core.fsmonitor del repo"; exit 1; }
+  [[ ! -e $pwned.hook ]] || { echo "con OPSEC, git commit ejecutó el hook del repo"; exit 1; }
+  if has starship; then
+    err="$(STARSHIP_CONFIG="$home/.config/neon/starship-opsec.toml" starship print-config 2>&1 >/dev/null)"
+    [[ -z $err ]] || { echo "starship-opsec.toml: $err"; exit 1; }
+  fi
+  HOME="$home" USERPROFILE="$home" NEON_SETTINGS="$home/settings.json" node "$OPSEC" off >/dev/null || { echo "neon opsec off falló"; exit 1; }
+  [[ ! -e $home/.config/neon/opsec.env ]] || { echo "neon opsec off no borró opsec.env"; exit 1; }
+  grep -q '"opsec": false' "$home/settings.json" || { echo "settings.json sigue con OPSEC"; exit 1; }
+}
+t "OPSEC: un .git/config ajeno no ejecuta nada (fsmonitor, hooks) y se apaga limpio" case_opsec_git
 
 # ═════════════════════════════════════════════════════════════════════════════
 section "Navegador y teléfono acoplados (neon web / neon phone)"

@@ -181,7 +181,12 @@ end
 local function open(path)
   close_floats()
   vim.cmd.edit(vim.fn.fnameescape(path))
-  return vim.api.nvim_get_current_buf()
+  -- el buffer del archivo y no "el actual": en el CI de Windows la ventana quedó con un buffer de oil
+  local buf = vim.fn.bufadd(path)
+  if vim.api.nvim_get_current_buf() ~= buf then
+    vim.api.nvim_win_set_buf(0, buf)
+  end
+  return buf
 end
 local function scratch(content, ft)
   vim.cmd("enew!")
@@ -214,9 +219,15 @@ local function client(buf, pattern, ms)
     local hits = vim.tbl_filter(function(l)
       return l:find(pattern, 1, true) ~= nil and (l:find("ERROR", 1, true) or l:find("WARN", 1, true))
     end, log)
+    for _, l in ipairs(hits) do
+      if l:find("Control de aplicaciones", 1, true) or l:find("Application Control", 1, true) then
+        skip("Windows (Smart App Control) bloquea un archivo de " .. pattern .. " (mira :checkhealth neon)")
+      end
+    end
     error(
-      ("%s no se conectó · ft=%s · clientes=%s · log: %s"):format(
+      ("%s no se conectó · %s · ft=%s · clientes=%s · log: %s"):format(
         pattern,
+        vim.api.nvim_buf_get_name(buf),
         vim.bo[buf].filetype,
         table.concat(names, ","),
         table.concat(vim.list_slice(hits, math.max(1, #hits - 2)), " | "):sub(1, 600)
@@ -419,6 +430,9 @@ end)
 test("provider python3 apunta al venv de Neon (pynvim)", function()
   ok(vim.fn.executable(neon.paths.python) == 1, "no existe " .. neon.paths.python)
   eq(vim.g.python3_host_prog, neon.paths.python)
+  if sac_blocked(neon.paths.python) then
+    skip("Windows (Smart App Control) bloquea " .. neon.paths.python .. ": neon fix python lo rehace")
+  end
   local res = run({ neon.paths.python, "-c", "import pynvim, jupyter_client, jupytext; print('ok')" })
   contains(res.stdout, "ok", "faltan paquetes en el venv: " .. (res.stderr or ""))
 end)
@@ -443,6 +457,12 @@ local expected_maps = {
   { "n", ";h" },
   { "n", ";k" },
   { "n", ";d" },
+  { "n", ";D" },
+  { "n", ";K" },
+  { "n", "<leader>ku" },
+  { "n", "<leader>kd" },
+  { "n", "<leader>kl" },
+  { "n", "<leader>kp" },
   { "n", ";q" },
   { "n", ";b" },
   { "n", ";x" },
@@ -1117,9 +1137,18 @@ section("Data science: Jupyter, notebooks, CSV")
 
 local ds_python =
   vim.fs.joinpath(neon.paths.data, "ds", is_win and "Scripts" or "bin", is_win and "python.exe" or "python")
+--- Smart App Control puede bloquear un python.exe sin firma: esas pruebas se omiten con el motivo
+local function need_python(...)
+  for _, py in ipairs({ ... }) do
+    if sac_blocked(py) then
+      skip("Windows (Smart App Control) bloquea " .. py .. ": neon fix python lo rehace")
+    end
+  end
+end
 
 test("kernel neon-ds registrado", function()
   need_profile("data")
+  need_python(neon.paths.python)
   local res = run({
     neon.paths.python,
     "-c",
@@ -1130,6 +1159,7 @@ end)
 
 test("kernel neon-ds ejecuta pandas de verdad", function()
   need_profile("data")
+  need_python(neon.paths.python, ds_python)
   local code = [[
 from jupyter_client.manager import start_new_kernel
 km, kc = start_new_kernel(kernel_name="neon-ds", startup_timeout=120)
@@ -1155,6 +1185,7 @@ end)
 
 test("molten: MoltenInit + ejecutar celda en Neovim", function()
   need_profile("data")
+  need_python(neon.paths.python, ds_python)
   load("molten-nvim")
   ok(vim.fn.exists(":MoltenInit") == 2, "molten no registró sus comandos (UpdateRemotePlugins)")
   local buf = open(write("nb/celda.py", "x = 20 + 22\nprint(x)\n"))
@@ -1187,6 +1218,7 @@ end)
 
 test("jupytext: .ipynb se edita como script # %% y se guarda", function()
   need_profile("data")
+  need_python(neon.paths.python)
   local nbjson = vim.json.encode({
     nbformat = 4,
     nbformat_minor = 5,
@@ -1241,7 +1273,54 @@ test("iron: la consola usa IPython de neon-ds", function()
   open(write("nb/repl.py", "x = 1\n"))
   load("iron.nvim")
   local cmd = require("iron.config").repl_definition.python.command
-  ok(tostring(cmd[1]):lower():find("ipython"), "REPL de python = " .. vim.inspect(cmd))
+  ok(table.concat(cmd, " "):lower():find("ipython"), "REPL de python = " .. vim.inspect(cmd))
+end)
+
+test("paneles de Spyder en un kernel real: variables, tabla CSV y gráficos", function()
+  need_profile("data")
+  ok(vim.fn.executable(ds_python) == 1, "falta el venv neon-ds")
+  ok(vim.fn.executable(neon.paths.python) == 1, "falta el venv de Neovim (jupyter_client)")
+  need_python(neon.paths.python, ds_python)
+  local plots = vim.fs.joinpath(tmp, "spyder", "plots")
+  local csv = vim.fs.joinpath(tmp, "spyder", "df.csv")
+  local script = write(
+    "spyder/run.py",
+    ([==[
+import os
+from jupyter_client.manager import start_new_kernel
+os.environ["NEON_PLOTS_DIR"] = r"%s"
+os.environ["PYTHONSTARTUP"] = r"%s"
+km, kc = start_new_kernel(kernel_name="neon-ds")
+def run(code):
+    mid = kc.execute(code)
+    out = []
+    while True:
+        msg = kc.get_iopub_msg(timeout=60)
+        if msg["parent_header"].get("msg_id") != mid:
+            continue
+        t, c = msg["msg_type"], msg["content"]
+        if t == "stream":
+            out.append(c["text"])
+        elif t == "error":
+            out.append("ERROR " + c["ename"])
+        elif t == "status" and c["execution_state"] == "idle":
+            return "".join(out)
+try:
+    run("import pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.DataFrame({'a': [1, 2]})")
+    print(run("_neon.variables()"))
+    print(run("_neon.export(df, r'%s')"))
+    print(run("plt.plot([1, 2, 3]); plt.show()"))
+finally:
+    kc.stop_channels()
+    km.shutdown_kernel(now=True)
+]==]):format(plots, vim.fs.joinpath(require("neon.web").root(), "config", "jupyter", "neon_spyder.py"), csv)
+  )
+  local res = run({ neon.paths.python, script }, { env = { PYTHONIOENCODING = "utf-8" } })
+  local out = (res.stdout or "") .. (res.stderr or "")
+  contains(out, "DataFrame", "el explorador no listó df")
+  ok(vim.uv.fs_stat(csv), "no exportó el CSV: " .. out)
+  local pngs = vim.fn.glob(vim.fs.joinpath(plots, "*.png"), true, true)
+  eq(#pngs, 1, "gráficos guardados: " .. out)
 end)
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -1467,8 +1546,11 @@ end)
 test("neon web: encuentra un dev server real con su <title>", function()
   need("node")
   local py = neon.paths.python
-  if vim.fn.executable(py) == 0 then
-    skip("sin el python del venv de Neon")
+  if vim.fn.executable(py) == 0 or sac_blocked(py) then
+    py = vim.fn.exepath(is_win and "python" or "python3") -- cualquier Python sirve para el servidor
+  end
+  if py == "" then
+    skip("sin un python que pueda correr")
   end
   write("devsrv/index.html", "<html><head><title>Neon Dev Server</title></head><body>ok</body></html>")
   local server = vim.system({
@@ -1631,6 +1713,140 @@ test("menú del clic derecho con acciones del LSP y de Neon", function()
   ok(not vim.tbl_isempty(vim.fn.menu_info("PopUp.Referencias")), "falta PopUp.Referencias")
 end)
 
+test("contenedores: puertos publicados, :Compose y proyecto sin compose", function()
+  local c = require("neon.containers")
+  eq(c.port({ ports = "0.0.0.0:8080->80/tcp, :::8080->80/tcp" }), "8080")
+  eq(c.port({ ports = "" }), nil)
+  eq(vim.fn.exists(":Compose"), 2, "falta :Compose")
+  eq(vim.fn.getcompletion("Compose ", "cmdline")[1] ~= nil, true, ":Compose sin completado")
+  local warned
+  local real = vim.notify
+  vim.notify = function(msg)
+    warned = msg
+  end
+  local okk, err = pcall(c.compose, "up")
+  vim.notify = real
+  ok(okk, tostring(err))
+  contains(warned or "", "compose", "sin aviso de que falta el compose")
+end)
+
+-- ═══════════════════════════════════════════════════════════════════════════
+section("Problemas comunes (neon doctor / neon fix) y modo OPSEC")
+
+test("neon doctor: cada problema común trae cómo arreglarlo", function()
+  need("node")
+  local data, res = node_json("neon-doctor.mjs", { "doctor", "--json" })
+  ok(data and data.checks, "JSON inválido: " .. (res.stderr or ""))
+  local ids = vim.tbl_map(function(c)
+    return c.id
+  end, data.checks)
+  for _, id in ipairs({
+    "settings",
+    "links",
+    "nvim",
+    "font",
+    "treesitter",
+    "java",
+    "python",
+    "privacy",
+    "opsec",
+    "neovim",
+  }) do
+    ok(vim.tbl_contains(ids, id), "falta el chequeo " .. id)
+  end
+  for _, c in ipairs(data.checks) do
+    if c.status == "fail" then
+      ok(c.fix and c.fix.label, c.id .. " falla sin decir cómo arreglarlo")
+    end
+  end
+end)
+
+test("neon fix repara un settings.json roto y deja respaldo", function()
+  need("node")
+  local file = write("fix/settings.json", '{\n  // mis perfiles\n  "profiles": { "web": "si", "backed": true, },\n}\n')
+  local data, res = node_json(
+    "neon-doctor.mjs",
+    { "fix", "settings", "--yes", "--json" },
+    { env = { NEON_SETTINGS = file } }
+  )
+  eq(res.code, 0, (res.stderr or "") .. (res.stdout or ""))
+  eq(data and data.actions[1].result, "fixed")
+  local fixed = vim.json.decode(table.concat(vim.fn.readfile(file), "\n"))
+  eq(fixed.profiles.web, true, '"si" → true')
+  eq(fixed.profiles.backend, true, '"backed" → "backend"')
+  eq(fixed.profiles.backed, nil)
+  eq(#vim.fn.glob(file .. ".bak-*", true, true), 1, "sin respaldo .bak")
+end)
+
+test("neon fix --dry-run no cambia nada", function()
+  need("node")
+  local file = write("dry/settings.json", '{ "profiles": { "web": "si", }, }')
+  local before = table.concat(vim.fn.readfile(file), "\n")
+  local data, res = node_json(
+    "neon-doctor.mjs",
+    { "fix", "settings", "--dry-run", "--json" },
+    { env = { NEON_SETTINGS = file } }
+  )
+  ok(data and data.dryRun, "sin plan: " .. (res.stderr or ""))
+  eq(data.actions[1].result, "planned")
+  eq(table.concat(vim.fn.readfile(file), "\n"), before, "--dry-run modificó el archivo")
+end)
+
+test(":checkhealth neon y :NeonFix", function()
+  need("node")
+  eq(vim.fn.exists(":NeonFix"), 2, "falta :NeonFix")
+  vim.cmd("checkhealth neon")
+  local body = text(0)
+  wait(200) -- LazyVim agrega `q` al buffer de salud con vim.schedule: se borra después
+  vim.cmd("bwipeout!")
+  contains(body, "Neon Vim Ultimate: sistema")
+  contains(body, "Neovim por dentro")
+  ok(not body:find("Failed to run healthcheck", 1, true), body)
+end)
+
+test("modo OPSEC: sin IA, sin descargas al abrir y LSP sin ejecutar código del proyecto", function()
+  local file =
+    write("opsec/settings.json", vim.json.encode({ profiles = neon.settings.profiles, security = { opsec = true } }))
+  local probe = write(
+    "opsec/probe.lua",
+    [==[
+local neon = require("neon")
+local srv = LazyVim.opts("nvim-lspconfig").servers
+io.stdout:write(vim.json.encode({
+  offline = neon.offline(),
+  ai = neon.has_profile("ai"),
+  claude = LazyVim.has("claudecode.nvim"),
+  exrc = vim.o.exrc,
+  autoformat = vim.g.autoformat,
+  mason = #(LazyVim.opts("mason.nvim").ensure_installed or {}),
+  ts = #(LazyVim.opts("nvim-treesitter").ensure_installed or {}),
+  missing = require("lazy.core.config").options.install.missing,
+  eslint = vim.tbl_get(srv, "eslint", "enabled"),
+  ata = vim.tbl_get(srv, "vtsls", "settings", "typescript", "disableAutomaticTypeAcquisition"),
+}) .. "\n")
+vim.cmd("qa!")
+]==]
+  )
+  local res = run(
+    { vim.v.progpath, "--headless", "-c", "lua dofile([[" .. probe .. "]])" },
+    { stdin = "", env = { NEON_SETTINGS = file } }
+  )
+  local okk, o = pcall(vim.json.decode, (res.stdout or ""):match("{.*}") or "")
+  ok(okk, "el Neovim con OPSEC no respondió: " .. (res.stderr or "") .. (res.stdout or ""))
+  eq(o.offline, true)
+  eq(o.ai, false, "la IA sigue encendida")
+  eq(o.claude, false, "claudecode sigue cargado")
+  eq(o.exrc, false, "exrc encendido")
+  eq(o.autoformat, false, "formatea al guardar")
+  eq(o.mason, 0, "Mason instalaría al abrir")
+  eq(o.ts, 0, "Treesitter compilaría al abrir")
+  eq(o.missing, false, "lazy.nvim instalaría plugins al abrir")
+  if neon.has_profile("web") then
+    eq(o.eslint, false, "eslint ejecuta eslint.config.js del proyecto")
+    eq(o.ata, true, "vtsls bajaría @types de npm")
+  end
+end)
+
 -- ═══════════════════════════════════════════════════════════════════════════
 section("Salud general")
 
@@ -1660,4 +1876,12 @@ end, 100)
 for _, c in ipairs(vim.lsp.get_clients()) do
   pcall(c.stop, c, true)
 end
-vim.cmd(stats.fail > 0 and "1cquit!" or "qall!")
+vim.wait(2000, function()
+  return #vim.lsp.get_clients() == 0
+end, 100)
+-- Salida directa, sin el apagado de Neovim: en Windows ese apagado puede colgarse para siempre con
+-- lo que los plugins dejan abierto sobre los repos de prueba (pasó con el merge real + :checkhealth).
+-- Los servidores ya se pararon arriba; la carpeta temporal la borra la suite, no Neovim.
+vim.fn.delete(tmp, "rf")
+io.stdout:flush()
+os.exit(stats.fail > 0 and 1 or 0)

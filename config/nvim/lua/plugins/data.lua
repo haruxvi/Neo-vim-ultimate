@@ -87,6 +87,10 @@ return {
       { "<localleader>R", nb("restart"), desc = "Reiniciar kernel", ft = data_ft },
       { "<localleader>b", "<cmd>MoltenOpenInBrowser<cr>", desc = "Abrir salida HTML en navegador", ft = data_ft },
       { "<localleader>E", "<cmd>MoltenExportOutput!<cr>", desc = "Exportar salidas a .ipynb", ft = data_ft },
+      -- Paneles de Spyder
+      { "<localleader>v", nb("variables"), desc = "Explorador de variables", ft = data_ft },
+      { "<localleader>V", nb("view_data"), desc = "Ver la variable bajo el cursor como tabla", ft = data_ft },
+      { "<localleader>p", nb("plots"), desc = "Gráficos de la sesión", ft = data_ft },
       { "]x", nb("goto_next"), desc = "Celda siguiente", ft = data_ft },
       { "[x", nb("goto_prev"), desc = "Celda anterior", ft = data_ft },
     },
@@ -97,9 +101,7 @@ return {
     "GCBallesteros/jupytext.nvim",
     lazy = false,
     opts = function()
-      local jt = vim.fs.joinpath(neon.paths.venv_bin, neon.is_win and "jupytext.exe" or "jupytext")
       return {
-        jupytext = vim.fn.executable(jt) == 1 and jt or "jupytext",
         style = "percent",
         output_extension = "auto",
         force_ft = nil,
@@ -120,6 +122,31 @@ return {
         local ks = (ok and type(nb) == "table" and type(nb.metadata) == "table" and nb.metadata.kernelspec) or {}
         local language = ks.language or (ks.name == "python3" and "python") or "python"
         return { language = language, extension = extensions[language] or "py" }
+      end
+      -- Parche: jupytext.nvim arma "jupytext <archivo>" como texto para la shell. Aquí corre como
+      -- módulo del Python de Neon con argumentos en lista: sirve con rutas con espacios y sin el
+      -- jupytext.exe sin firma, que Smart App Control puede bloquear.
+      local function unquote(arg) -- deshace el shellescape() con que el plugin pasa las rutas
+        local q = arg:sub(1, 1)
+        if (q == "'" or q == '"') and arg:sub(-1) == q and #arg >= 2 then
+          return (arg:sub(2, -2):gsub("'\\''", "'"):gsub(q .. q, q))
+        end
+        return arg
+      end
+      require("jupytext.commands").run_jupytext_command = function(input_file, options)
+        local python = vim.fn.executable(neon.paths.python) == 1 and neon.paths.python
+          or (neon.is_win and "python" or "python3")
+        local cmd = { python, "-m", "jupytext", unquote(input_file) }
+        for name, value in pairs(options) do
+          cmd[#cmd + 1] = value ~= "" and (name .. "=" .. unquote(value)) or name
+        end
+        local res = vim.system(cmd, { text = true }):wait(60000)
+        if res.code ~= 0 then
+          vim.notify(
+            ("jupytext falló (%s): %s"):format(res.code, vim.trim((res.stderr or "") .. (res.stdout or ""))),
+            vim.log.levels.ERROR
+          )
+        end
       end
       require("jupytext").setup(opts)
     end,
@@ -163,25 +190,20 @@ return {
     config = function()
       local iron = require("iron.core")
       local view = require("iron.view")
-      -- 1) venv activo del proyecto, 2) ipython del PATH, 3) ipython del kernel neon-ds, 4) python
-      local ds_ipython = vim.fs.joinpath(
-        neon.paths.data,
-        "ds",
-        neon.is_win and "Scripts" or "bin",
-        neon.is_win and "ipython.exe" or "ipython"
-      )
+      -- 1) venv activo del proyecto, 2) ipython del PATH, 3) IPython del kernel neon-ds, 4) python.
+      -- El de neon-ds va como módulo (python -m IPython): sin el ipython.exe sin firma, que Smart
+      -- App Control puede bloquear.
+      local bin = neon.is_win and "Scripts" or "bin"
+      local ds_python = vim.fs.joinpath(neon.paths.data, "ds", bin, neon.is_win and "python.exe" or "python")
       local venv_ipython = vim.env.VIRTUAL_ENV
-        and vim.fs.joinpath(
-          vim.env.VIRTUAL_ENV,
-          neon.is_win and "Scripts" or "bin",
-          neon.is_win and "ipython.exe" or "ipython"
-        )
+        and vim.fs.joinpath(vim.env.VIRTUAL_ENV, bin, neon.is_win and "ipython.exe" or "ipython")
       local ipython = { "python" }
-      for _, candidate in ipairs({ venv_ipython or "", "ipython", ds_ipython }) do
-        if candidate ~= "" and vim.fn.executable(candidate) == 1 then
-          ipython = { candidate, "--no-autoindent" }
-          break
-        end
+      if venv_ipython and vim.fn.executable(venv_ipython) == 1 then
+        ipython = { venv_ipython, "--no-autoindent" }
+      elseif vim.fn.executable("ipython") == 1 then
+        ipython = { "ipython", "--no-autoindent" }
+      elseif vim.fn.executable(ds_python) == 1 then
+        ipython = { ds_python, "-m", "IPython", "--no-autoindent" }
       end
       iron.setup({
         config = {

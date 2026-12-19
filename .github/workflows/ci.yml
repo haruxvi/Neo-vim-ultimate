@@ -20,8 +20,10 @@ jobs:
         run: shellcheck -S warning install.sh bin/neon bin/ide tests/unix.sh
       - name: bash -n
         run: for f in install.sh bin/neon bin/ide config/bash/neon.bash tests/unix.sh; do bash -n "$f"; done
-      - name: node --check (navegador, teléfono, Herdr)
+      - name: node --check (navegador, teléfono, doctor, OPSEC, Herdr)
         run: for f in lib/*.mjs config/herdr/scripts/*.mjs; do node --check "$f"; done
+      - name: Python (paneles de Spyder del kernel)
+        run: python3 -m py_compile config/jupyter/neon_spyder.py
       - name: PowerShell parse
         shell: pwsh
         run: |

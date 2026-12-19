@@ -117,6 +117,8 @@ Test-Case 'aic sin cambios en stage avisa (no llama a la IA)' {
 }
 Test-Case 'cpwd copia la carpeta actual al portapapeles' {
   if ($env:CI) { Skip 'sin portapapeles en CI' }
+  Set-Clipboard -Value 'neon-prueba'
+  if ((Get-Clipboard) -ne 'neon-prueba') { Skip 'el portapapeles de Windows no responde ahora (otra app lo tiene tomado)' }
   $o = Invoke-WithProfile "Set-Location '$Tmp'; cpwd *> `$null; Get-Clipboard"
   Assert ($o.Trim() -eq $Tmp) "portapapeles: $o"
 }
@@ -151,6 +153,7 @@ Section 'Terminal y estética'
 Test-Case 'WezTerm carga la config y usa BlexMono Nerd Font' {
   Need wezterm
   $o = wezterm ls-fonts --text 'Neon' 2>&1 | Out-String
+  if ($o -match 'Application Control|Control de aplicaciones|Could not create process') { Skip 'Windows (Smart App Control) bloquea wezterm' }
   Assert ($o -match 'BlexMono') "fuente: $o"
 }
 Test-Case 'Nerd Fonts instaladas (BlexMono, JetBrainsMono, Symbols)' {
@@ -322,25 +325,22 @@ else {
     $split = herdr pane split $script:root --direction down --ratio 0.6 --cwd $hrepo --no-focus | ConvertFrom-Json
     $agentPane = $split.result.pane.pane_id
     Start-Sleep -Milliseconds 1500
-    # Herdr detecta agentes por proceso y olvida un estado "reportado" si no ve uno: se
-    # re-reporta en bucle mientras dura la prueba, como hacen los hooks de un agente real.
-    $herdrExe = (Get-Command herdr).Source
-    $reporter = Start-Process pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile', '-Command',
-    "while (`$true) { & '$herdrExe' pane report-agent $agentPane --source neontest --agent neontest --state idle *> `$null; Start-Sleep -Milliseconds 200 }"
-    Start-Sleep -Milliseconds 1200
+    # Herdr reconoce un agente por el proceso en primer plano del panel (y no acepta prompts si no
+    # lo es). El doble de prueba es un cmd.exe llamado claude.exe: firmado por Microsoft, así que
+    # Smart App Control lo deja correr, y ejecuta lo que le escriben como haría un agente.
+    $fakeAgent = Join-Path $Tmp 'agente\claude.exe'
+    New-Item -ItemType Directory -Force (Split-Path $fakeAgent) | Out-Null
+    Copy-Item "$env:WINDIR\System32\cmd.exe" $fakeAgent -Force
+    herdr pane run $agentPane "& '$fakeAgent'" 2>&1 | Out-Null
+    $detected = $null
+    for ($i = 0; $i -lt 20 -and -not $detected; $i++) {
+      Start-Sleep -Milliseconds 500
+      $detected = (herdr agent list | ConvertFrom-Json).result.agents | Where-Object pane_id -eq $agentPane
+    }
+    Assert ($null -ne $detected) "Herdr no detectó el agente de prueba en $agentPane"
     $file = Join-Path $hrepo 'README.md'
     $env:NEON_TEST_FILE = $file; $env:NEON_TEST_PANE = $agentPane; $env:NEON_TEST_MSG = 'echo NEONTEST_OK'
-    try {
-      # El agente simulado parpadea (la detección por proceso de Herdr borra lo que reporta el
-      # bucle): si el envío cae en ese hueco, se reintenta. Un agente real no parpadea.
-      for ($try = 0; $try -lt 10; $try++) {
-        $o = $null | nvim --headless -c "lua dofile([[$((Join-Path $Repo 'tests\nvim\herdr_send.lua') -replace '\\','/')]])" 2>&1 | Out-String
-        # agent_blocked: con un solo agente listado (el Claude de la prueba del layout IDE) se envía directo a él
-        if ($o -notmatch 'agent_not_ready|agent_blocked|agent_not_found|no listado') { break }
-        Start-Sleep -Milliseconds 400
-      }
-    }
-    finally { Stop-Process -Id $reporter.Id -Force -ErrorAction SilentlyContinue }
+    $o = $null | nvim --headless -c "lua dofile([[$((Join-Path $Repo 'tests\nvim\herdr_send.lua') -replace '\\','/')]])" 2>&1 | Out-String
     Assert ($o -match 'RESULT=Enviado al agente') "Neovim: $o"
     # La shell del panel puede tardar en mostrarlo si el equipo está ocupado (starship, git):
     # se relee la pantalla hasta 20 s
@@ -388,6 +388,13 @@ Test-Case 'install.ps1 -Profiles ultimate guarda todos los perfiles' {
   $p = (Get-Content $file -Raw | ConvertFrom-Json).profiles
   foreach ($k in 'web', 'backend', 'mobile', 'data', 'devops', 'ai', 'extra', 'ultimate') { Assert ($p.$k -eq $true) "perfil $k no quedó activo: $($p | ConvertTo-Json -Compress)" }
 }
+Test-Case 'install.ps1 -Only corre pasos sueltos (los usa neon fix)' {
+  if ($SkipInstaller) { Skip '-SkipInstaller' }
+  $o = pwsh -NoProfile -File (Join-Path $Repo 'install.ps1') -Only nada -Yes 2>&1 | Out-String
+  Assert ($LASTEXITCODE -ne 0 -and $o -match 'Paso desconocido') "aceptó un paso que no existe: $o"
+  $o = pwsh -NoProfile -File (Join-Path $Repo 'install.ps1') -Only links -Profiles none -Yes 2>&1 | Out-String
+  Assert ($LASTEXITCODE -eq 0) "-Only links falló: $o"
+}
 Test-Case 'settings.json en UTF-8 sin BOM y válido' {
   $f = "$HOME\.config\neon\settings.json"
   $bytes = [IO.File]::ReadAllBytes($f)
@@ -398,6 +405,79 @@ Test-Case 'settings.json en UTF-8 sin BOM y válido' {
 Test-Case 'neon doctor funciona' {
   $o = pwsh -NoProfile -File (Join-Path $Repo 'bin\neon.ps1') doctor 2>&1 | Out-String
   Assert ($o -match '✔ nvim' -and $o -match 'BlexMono') "doctor: $o"
+}
+Test-Case 'neon doctor: cada problema común trae cómo arreglarlo' {
+  Need node
+  $o = node (Join-Path $Repo 'lib\neon-doctor.mjs') doctor --json | Out-String | ConvertFrom-Json
+  $ids = @($o.checks | ForEach-Object id)
+  foreach ($id in 'settings', 'links', 'nvim', 'font', 'treesitter', 'sac', 'privacy', 'opsec', 'neovim') { Assert ($ids -contains $id) "falta el chequeo $id" }
+  $bare = @($o.checks | Where-Object { $_.status -eq 'fail' -and -not $_.fix.label } | ForEach-Object id)
+  Assert ($bare.Count -eq 0) "fallan sin decir cómo arreglarlo: $($bare -join ', ')"
+}
+Test-Case 'neon fix repara un settings.json roto y deja respaldo' {
+  Need node
+  $file = Join-Path $Tmp 'fix-settings.json'
+  [IO.File]::WriteAllText($file, "{`n  // mis perfiles`n  `"profiles`": { `"web`": `"si`", `"backed`": true, },`n}`n")
+  $saved = $env:NEON_SETTINGS
+  $env:NEON_SETTINGS = $file
+  try { node (Join-Path $Repo 'lib\neon-doctor.mjs') fix settings --yes | Out-Null; $code = $LASTEXITCODE }
+  finally { $env:NEON_SETTINGS = $saved }
+  Assert ($code -eq 0) "neon fix salió con $code"
+  $p = (Get-Content $file -Raw | ConvertFrom-Json).profiles
+  Assert ($p.web -eq $true -and $p.backend -eq $true -and $p.PSObject.Properties.Name -notcontains 'backed') "quedó: $($p | ConvertTo-Json -Compress)"
+  Assert (@(Get-ChildItem "$file.bak-*").Count -eq 1) 'sin respaldo .bak'
+}
+Test-Case 'OPSEC: un .git/config ajeno no ejecuta nada (fsmonitor, hooks) y se apaga limpio' {
+  Need node; Need git
+  $home2 = Join-Path $Tmp 'opsec-home'
+  New-Item -ItemType Directory -Force -Path $home2 | Out-Null
+  $settings = Join-Path $home2 'settings.json'
+  $opsec = Join-Path $Repo 'lib\neon-opsec.mjs'
+  # os.homedir() de Node usa USERPROFILE: así neon opsec escribe en la carpeta de prueba
+  $invoke = {
+    param([string]$action)
+    $saved = @($env:USERPROFILE, $env:NEON_SETTINGS)
+    $env:USERPROFILE = $home2; $env:NEON_SETTINGS = $settings
+    try { node $opsec $action | Out-Null; $LASTEXITCODE }
+    finally { $env:USERPROFILE = $saved[0]; $env:NEON_SETTINGS = $saved[1] }
+  }
+  Assert ((& $invoke 'on') -eq 0) 'neon opsec on falló'
+  $envFile = Join-Path $home2 '.config\neon\opsec.env'
+  Assert (Test-Path $envFile) 'no creó opsec.env'
+  Assert ((Get-Content $settings -Raw) -match '"opsec": true') 'settings.json sin security.opsec'
+  $repo = New-TestRepo 'opsec-evil'
+  $pwned = (Join-Path $Tmp 'opsec-pwned') -replace '\\', '/'
+  # Un .git/config ajeno que ejecuta un comando en cada git status, y un hook que corre al commitear
+  git -C $repo config core.fsmonitor "echo x > '$pwned.fsmonitor'; false"
+  [IO.File]::WriteAllText((Join-Path $repo '.git\hooks\pre-commit'), "#!/bin/sh`necho x > '$pwned.hook'`n")
+  Push-Location $repo
+  try {
+    git status *> $null
+    if (-not (Test-Path "$pwned.fsmonitor")) { Skip 'control: este git no ejecutó core.fsmonitor ni sin OPSEC' }
+    Remove-Item "$pwned.fsmonitor"
+    # Las mismas variables que carga el perfil de PowerShell desde opsec.env
+    $before = @{}
+    foreach ($line in Get-Content $envFile) {
+      if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+        $before[$Matches[1]] = [Environment]::GetEnvironmentVariable($Matches[1])
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2])
+      }
+    }
+    try { git status *> $null; git commit -q --allow-empty -m opsec *> $null }
+    finally { foreach ($k in $before.Keys) { [Environment]::SetEnvironmentVariable($k, $before[$k]) } }
+    Assert (-not (Test-Path "$pwned.fsmonitor")) 'con OPSEC, git status ejecutó el core.fsmonitor del repo'
+    Assert (-not (Test-Path "$pwned.hook")) 'con OPSEC, git commit ejecutó el hook del repo'
+  }
+  finally { Pop-Location }
+  if (Get-Command starship -ErrorAction SilentlyContinue) {
+    $env:STARSHIP_CONFIG = Join-Path $home2 '.config\neon\starship-opsec.toml'
+    try { $err = starship print-config 2>&1 | Where-Object { $_ -is [Management.Automation.ErrorRecord] } | Out-String }
+    finally { Remove-Item Env:STARSHIP_CONFIG -ErrorAction SilentlyContinue }
+    Assert (-not $err.Trim()) "starship-opsec.toml: $err"
+  }
+  Assert ((& $invoke 'off') -eq 0) 'neon opsec off falló'
+  Assert (-not (Test-Path $envFile)) 'neon opsec off no borró opsec.env'
+  Assert ((Get-Content $settings -Raw) -match '"opsec": false') 'settings.json sigue con OPSEC'
 }
 Test-Case 'neon sin argumentos muestra la ayuda' {
   $o = pwsh -NoProfile -File (Join-Path $Repo 'bin\neon.ps1') 2>&1 | Out-String
@@ -489,7 +569,10 @@ Test-Case 'neon web --default no pisa un settings.json con errores' {
 Test-Case 'dev servers: detecta uno real con su título' {
   Need node
   $py = Join-Path $env:LOCALAPPDATA 'neon\venv\Scripts\python.exe'
-  if (-not (Test-Path $py)) { Skip 'sin el venv de Neon' }
+  $runs = (Test-Path $py) -and $(try { & $py -c 'pass' 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+  # Smart App Control puede bloquear el python.exe sin firma del venv: cualquier Python sirve para el servidor
+  if (-not $runs) { $py = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
+  if (-not $py) { Skip 'sin un python que pueda correr' }
   $dir = Join-Path $Tmp 'devsrv'; New-Item -ItemType Directory -Path $dir | Out-Null
   Set-Content (Join-Path $dir 'index.html') '<html><head><title>Neon Dev</title></head></html>'
   $srv = Start-Process $py -ArgumentList '-m', 'http.server', '4321', '--bind', '127.0.0.1', '--directory', $dir -PassThru -WindowStyle Hidden

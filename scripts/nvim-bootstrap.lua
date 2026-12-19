@@ -107,9 +107,14 @@ local function wait_stable(done, stable_ms, label)
   end, 1000)
 end
 
--- 0) Plugins: instalar/actualizar/limpiar sin salir de Neovim
-log("Plugins: sincronizando (lazy.nvim)...")
-pcall(lazy.sync, { wait = true, show = false })
+-- Lo que falló, para `neon doctor` y `neon fix` (se escribe al final)
+local status = { date = os.date("%Y-%m-%d %H:%M"), mason_failed = {}, treesitter_missing = {} }
+
+-- 0) Plugins: instalar/actualizar/limpiar sin salir de Neovim. `neon fix` usa el modo "repair":
+--    instala lo que falte sin actualizar nada (una reparación no debe cambiar versiones)
+local repair = vim.env.NEON_BOOTSTRAP_MODE == "repair"
+log(repair and "Plugins: instalando los que falten (sin actualizar)..." or "Plugins: sincronizando (lazy.nvim)...")
+pcall(repair and lazy.install or lazy.sync, { wait = true, show = false })
 log("Plugins: listo")
 
 -- Mason bin primero en el PATH (tree-sitter-cli, etc.)
@@ -190,6 +195,7 @@ else
       end
     end
   end
+  status.mason_failed = failed
   if #failed > 0 then
     log("Mason: no se pudieron instalar (revisa :Mason y :MasonLog): " .. table.concat(failed, ", "))
   else
@@ -203,6 +209,7 @@ local ok_ts, ts = pcall(require, "nvim-treesitter")
 if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "function" then
   if vim.fn.executable("tree-sitter") == 0 then
     log("Treesitter: falta el CLI `tree-sitter` (Mason: tree-sitter-cli). Omito parsers.")
+    status.treesitter_missing = { "todos (falta el CLI tree-sitter)" }
   else
     local wanted, seen = {}, {}
     for _, lang in ipairs(LazyVim.opts("nvim-treesitter").ensure_installed or {}) do
@@ -276,6 +283,7 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
       end
     end
     rest = vim.list_extend(rest, bad)
+    status.treesitter_missing = rest
     if #rest > 0 then
       log("Treesitter: faltan " .. table.concat(rest, ", ") .. " (reintenta con :TSInstall!)")
     else
@@ -291,5 +299,10 @@ if require("lazy.core.config").plugins["molten-nvim"] then
   log(ok_rp and "Remote plugins registrados (molten)" or "No pude registrar remote plugins (¿pynvim instalado?)")
 end
 
+pcall(function()
+  local dir = vim.fn.stdpath("state") --[[@as string]]
+  vim.fn.mkdir(dir, "p")
+  vim.fn.writefile({ vim.json.encode(status) }, vim.fs.joinpath(dir, "neon-bootstrap.json"))
+end)
 log("Bootstrap de Neovim terminado")
 vim.cmd("qa!")

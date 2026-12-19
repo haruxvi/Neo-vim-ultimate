@@ -11,6 +11,7 @@
     .\install.ps1 -Profiles ultimate -Yes
 
   Perfiles: web backend mobile data devops ai security extra  (o "ultimate": todos a la vez)
+  -Opsec activa el modo OPSEC. -Only packages,python,ai,privacy,links,opsec,sync corre solo esos pasos (lo usa `neon fix`).
 #>
 [CmdletBinding()]
 param(
@@ -20,6 +21,8 @@ param(
   [switch]$NoNvimSync,
   [switch]$LinkOnly,
   [switch]$SkipAgentIntegrations,
+  [switch]$Opsec,
+  [string[]]$Only,
   [string]$Dir = $(if ($env:NEON_DIR) { $env:NEON_DIR } else { Join-Path $HOME '.neon-vim' })
 )
 
@@ -100,7 +103,7 @@ function Expand-NeonProfiles([string[]]$list) {
 if ($Profiles) {
   $Profiles = Expand-NeonProfiles @($Profiles | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })
 }
-elseif (-not $Yes -and [Environment]::UserInteractive) {
+elseif (-not $Yes -and -not $Only -and [Environment]::UserInteractive) {
   Write-Host @'
 
 Perfiles disponibles
@@ -208,7 +211,7 @@ function Install-Packages {
   # scrcpy: el teléfono (emulador o real) acoplado junto al código → neon phone
   if (Test-Profile 'mobile') { Install-ScoopApps 'mobile' @('extras/flutter', 'adb', 'scrcpy') }
   if (Test-Profile 'data') { Install-ScoopApps 'data' @('duckdb', 'sqlite', 'quarto') }
-  if (Test-Profile 'devops') { Install-ScoopApps 'devops' @('terraform', 'kubectl', 'helm', 'k9s', 'dive') }
+  if (Test-Profile 'devops') { Install-ScoopApps 'devops' @('terraform', 'kubectl', 'helm', 'k9s', 'kubectx', 'kubens', 'stern', 'kind', 'dive') }
   if (Test-Profile 'security') { Install-ScoopApps 'security' @('nmap', 'extras/wireshark', 'gping', 'doggo', 'trivy', 'gitleaks', 'age', 'sops', 'openssl', 'mitmproxy') }
   if (Test-Profile 'extra') { Install-ScoopApps 'extra' @('php', 'composer', 'ruby', 'dotnet-sdk', 'r', 'julia') }
 
@@ -251,25 +254,65 @@ function Install-Packages {
   }
 }
 
+# Smart App Control (Windows 11) bloquea el python.exe sin firma de los venvs que crea uv. Con SAC
+# encendido, los venvs nacen de un Python firmado de python.org: su python.exe también va firmado.
+function Get-NeonSignedPython {
+  $sac = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy' -ErrorAction SilentlyContinue).VerifiedAndReputablePolicyState
+  if (-not $sac) { return $null }
+  $signed = { param($p) $p -and (Test-Path $p) -and (Get-AuthenticodeSignature $p).Status -eq 'Valid' }
+  if (Test-Cmd py) {
+    foreach ($v in '3.13', '3.12') {
+      $exe = (& py "-$v" -c 'import sys; print(sys.executable)' 2>$null | Out-String).Trim()
+      if ($LASTEXITCODE -eq 0 -and (& $signed $exe)) { return $exe }
+    }
+  }
+  # Sin uno a mano: Python 3.13 con el instalador oficial de python.org (Scoop, sin admin)
+  if (Test-Cmd scoop) {
+    Install-ScoopApps 'Python firmado (Smart App Control)' @('versions/python313')
+    $exe = Join-Path $HOME 'scoop\apps\python313\current\python.exe'
+    if (& $signed $exe) { return $exe }
+  }
+  Write-Warn 'Smart App Control está activo y no hay un Python firmado: los venvs pueden quedar bloqueados (neon doctor sac)'
+  return $null
+}
+
+function Test-NeonPython([string]$py) {
+  if (-not (Test-Path $py)) { return $false }
+  try { & $py -c 'pass' 2>$null; return $LASTEXITCODE -eq 0 } catch { return $false }
+}
+
+# Crea (o rehace, si el sistema no deja correr su python.exe) un venv de Neon
+function New-NeonVenv([string]$dir, [string]$python) {
+  $py = Join-Path $dir 'Scripts\python.exe'
+  if ((Test-Path $py) -and -not (Test-NeonPython $py)) {
+    Write-Warn "El sistema bloquea $py : lo rehago"
+    Remove-Item -Recurse -Force $dir
+  }
+  uv venv --allow-existing --python $python $dir *> $null
+  return $py
+}
+
 function Install-Python {
   if (-not (Test-Cmd uv)) { Write-Warn 'uv no está instalado; omito entornos Python'; return }
   Write-Step 'Python (uv): provider de Neovim + kernel de datos'
   $data = Join-Path $env:LOCALAPPDATA 'neon'
   New-Item -ItemType Directory -Force -Path $data | Out-Null
+  $signedPy = Get-NeonSignedPython
+  $python = if ($signedPy) { $signedPy } else { '3.12' }
   $venv = Join-Path $data 'venv'
-  uv venv --allow-existing --python 3.12 $venv *> $null
-  $venvPy = Join-Path $venv 'Scripts\python.exe'
+  $venvPy = New-NeonVenv $venv $python
   uv pip install --python $venvPy -q pynvim jupyter_client ipykernel jupytext nbformat pyperclip pillow requests websocket-client
   # molten necesita que exista el runtime dir de Jupyter (no lo crea)
   & $venvPy -c "import os; from jupyter_core.paths import jupyter_runtime_dir as d; os.makedirs(d(), exist_ok=True)" 2>$null
   Write-Ok "venv de Neovim: $venv"
   if (Test-Profile 'data') {
     $ds = Join-Path $data 'ds'
-    uv venv --allow-existing --python 3.12 $ds *> $null
-    $dsPy = Join-Path $ds 'Scripts\python.exe'
+    $dsPy = New-NeonVenv $ds $python
     uv pip install --python $dsPy -q ipykernel ipython ipywidgets pandas numpy scipy matplotlib seaborn scikit-learn statsmodels polars pyarrow duckdb openpyxl plotly tqdm
-    & $dsPy -m ipykernel install --user --name neon-ds --display-name 'Python (Neon DS)' *> $null
-    foreach ($tool in 'jupyterlab', 'visidata', 'harlequin') { uv tool install -q $tool *> $null }
+    # PYTHONSTARTUP: los paneles de Spyder (variables, tablas y gráficos) desde que arranca el kernel
+    $startup = Join-Path $NeonHome 'config\jupyter\neon_spyder.py'
+    & $dsPy -m ipykernel install --user --name neon-ds --display-name 'Python (Neon DS)' --env PYTHONSTARTUP $startup *> $null
+    foreach ($tool in 'jupyterlab', 'visidata', 'harlequin') { uv tool install -q --python $python $tool *> $null }
     Write-Ok "Kernel Jupyter 'neon-ds' + JupyterLab + VisiData + Harlequin"
   }
 }
@@ -392,18 +435,57 @@ function Invoke-NvimSync {
   if (-not (Test-Cmd nvim)) { Write-Warn 'nvim no está en el PATH; omito la sincronización'; return }
   Write-Step 'Neovim: plugins, LSPs y parsers (la primera vez tarda varios minutos)'
   $boot = (Join-Path $NeonHome 'scripts\nvim-bootstrap.lua') -replace '\\', '/'
-  # stdin vacío: ningún plugin puede quedarse esperando input en modo headless
-  $null | nvim --headless -c "lua dofile([[$boot]])"
+  # stdin vacío: ningún plugin puede quedarse esperando input en modo headless.
+  # NEON_SYNC=1: con el modo OPSEC, Neovim solo descarga cuando se lo pides así.
+  $env:NEON_SYNC = '1'
+  try { $null | nvim --headless -c "lua dofile([[$boot]])" }
+  finally { Remove-Item Env:NEON_SYNC -ErrorAction SilentlyContinue }
+}
+
+# Telemetría que no se apaga con una variable de la shell (las variables del usuario de Windows,
+# que PowerShell lee antes del perfil, Go, Flutter/Dart, Gemini, Codex): la lógica de `neon fix privacy`
+function Set-NeonPrivacy {
+  if (-not (Test-Cmd node)) { Write-Warn 'Sin Node no puedo apagar la telemetría de Go/Flutter/Gemini/Codex (luego: neon fix privacy)'; return }
+  Write-Step 'Privacidad: telemetría apagada'
+  & node (Join-Path $NeonHome 'lib\neon-doctor.mjs') fix privacy --yes
+  if ($LASTEXITCODE -ne 0) { Write-Warn 'Revisa: neon doctor privacy' }
+}
+
+function Enable-NeonOpsec {
+  if (-not (Test-Cmd node)) { Write-Warn 'El modo OPSEC necesita Node: instálalo y corre neon opsec on'; return }
+  & node (Join-Path $NeonHome 'lib\neon-opsec.mjs') on
+  if ($LASTEXITCODE -ne 0) { Write-Warn 'neon opsec on falló' }
 }
 
 # ── Main ─────────────────────────────────────────────────────────────────────
+if ($Only) {
+  foreach ($s in @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ })) {
+    switch ($s) {
+      'packages' { Install-Packages }
+      'python' { Install-Python }
+      'ai' { Install-AI }
+      'privacy' { Set-NeonPrivacy }
+      'links' { Set-NeonLinks }
+      'opsec' { Enable-NeonOpsec }
+      'sync' { Invoke-NvimSync }
+      default { throw "Paso desconocido: $s (packages, python, ai, privacy, links, opsec, sync)" }
+    }
+  }
+  return
+}
 if (-not $NoPackages -and -not $LinkOnly) {
   Install-Packages
   Install-Python
   Install-AI
+  Set-NeonPrivacy
 }
 Set-NeonLinks
 Write-NeonSettings
+$wantOpsec = $Opsec.IsPresent
+if (-not $wantOpsec -and (Test-Profile 'security') -and -not $Yes -and [Environment]::UserInteractive) {
+  $wantOpsec = Confirm-Neon '¿Activar el modo OPSEC (sin IA, sin descargas automáticas, git y toolchains endurecidos)?' $false
+}
+if ($wantOpsec) { Enable-NeonOpsec }
 if (-not $NoNvimSync -and -not $LinkOnly) { Invoke-NvimSync }
 
 Write-Host @"
@@ -416,5 +498,5 @@ Write-Host @"
   3. nvim           → :LazyHealth para revisar, <leader>? atajos
   4. claude         → inicia sesión; en Herdr usa /ide para conectarlo a Neovim
   5. gh auth login  → para Octo (PRs en Neovim) y gitlinker
-  Actualizar: neon update · Diagnóstico: neon doctor · Ajustes: ~/.config/neon/settings.json
+  Actualizar: neon update · ¿Algo falla? neon fix · Ajustes: ~/.config/neon/settings.json
 "@ -ForegroundColor Cyan

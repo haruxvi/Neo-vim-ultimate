@@ -15,6 +15,8 @@ return {
     dependencies = { "nvim-lua/plenary.nvim" },
     opts = function()
       return {
+        -- FVM: el SDK de .fvm/flutter_sdk del proyecto. Solo si existe: sin .fvm, flutter-tools falla al buscarlo
+        fvm = vim.fs.find(".fvm", { upward = true, type = "directory" })[1] ~= nil,
         ui = { border = "rounded", notification_style = "plugin" },
         decorations = { statusline = { app_version = true, device = true, project_config = true } },
         widget_guides = { enabled = true },
@@ -36,6 +38,20 @@ return {
           },
         },
       }
+    end,
+    config = function(_, opts)
+      require("flutter-tools").setup(opts)
+      -- Hot reload al guardar, como VS Code y Android Studio (flutter-tools no lo hace solo)
+      vim.api.nvim_create_autocmd("BufWritePost", {
+        group = vim.api.nvim_create_augroup("neon_flutter_reload", { clear = true }),
+        pattern = "*.dart",
+        callback = function()
+          local commands = require("flutter-tools.commands")
+          if commands.is_running() then
+            commands.reload(true)
+          end
+        end,
+      })
     end,
     keys = {
       { "<leader>Fr", "<cmd>FlutterRun<cr>", desc = "Flutter run", ft = "dart" },

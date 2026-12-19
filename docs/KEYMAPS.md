@@ -190,6 +190,26 @@ Con Claude Code corriendo en un panel de Herdr, escribe `/ide` y conéctalo a Ne
 | `]x` / `[x` | celda siguiente / anterior |
 | `\st` | consola IPython (iron) |
 | `\sc` `\sl` `\ss` | enviar celda, línea o selección a la consola |
+| `\v` | explorador de variables, como en Spyder: nombre, tipo, tamaño y valor |
+| `\V` | la variable bajo el cursor (DataFrame, array, lista) como tabla en VisiData |
+| `\p` | gráficos de la sesión, del más nuevo al más viejo (el panel Plots de Spyder) |
+
+## Contenedores y Kubernetes
+
+| Atajo | Acción |
+|---|---|
+| `;D` | contenedores con sus logs al lado: `⏎` shell · `^l` logs en vivo · `^s` iniciar/detener · `^e` reiniciar · `^o` abrir su puerto en el navegador · `^x` borrar |
+| `;d` | lazydocker |
+| `;K` | k9s (Kubernetes) |
+| `<leader>ku` / `<leader>kd` | `docker compose up -d` / `down` del proyecto |
+| `<leader>kl` / `<leader>kp` | `docker compose logs -f` / `ps` (también `:Compose up\|down\|logs\|ps\|restart\|build`) |
+
+## Diagnóstico y arreglos
+
+| Comando | Acción |
+|---|---|
+| `:NeonFix` | arregla solo los problemas comunes, en una terminal flotante (`:NeonFix --dry-run`: qué haría · `:NeonFix font`: solo eso) |
+| `:NeonDoctor` | `:checkhealth neon`: el diagnóstico de `neon doctor` más LSPs, Mason, parsers y molten |
 
 ## Herdr (prefix `ctrl+b`)
 

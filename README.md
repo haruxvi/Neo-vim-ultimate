@@ -73,6 +73,8 @@ Qué hace, en orden:
 | `--link-only` / `-LinkOnly` | solo enlazar configs, sin instalar paquetes |
 | `--no-packages` / `-NoPackages` | no instalar paquetes |
 | `--no-nvim-sync` / `-NoNvimSync` | no sincronizar Neovim |
+| `--opsec` / `-Opsec` | activar el [modo OPSEC](#privacidad-y-opsec) (con el perfil `security`, el instalador te lo ofrece) |
+| `--only` / `-Only` | solo esos pasos (`packages`, `python`, `links`, `privacy`, `sync`...): lo usa `neon fix` |
 | `--shell fish` | (Unix) cambiar la shell por defecto |
 | `-SkipAgentIntegrations` | (Windows) no instalar los hooks de Herdr en los agentes |
 
@@ -83,8 +85,8 @@ Qué hace, en orden:
 | `web` | vtsls, ESLint, Prettier, Tailwind, Vue, Svelte, Angular, Astro, Prisma, Emmet, HTML/CSS, vista previa en vivo | node, pnpm, bun, carbonyl (navegador en la terminal; macOS/Linux) |
 | `backend` | **Java + Spring Boot** (jdtls, Lombok, debug, tests, Spring Boot LS), Kotlin, Go, Rust, Python, C/C++, CMake, SQL (dadbod), Docker, APIs REST/GraphQL (Hurl) | JDK 25 + 21, Maven, Gradle, Go, Rust, SQLite, DuckDB, psql, grpcurl, hurl |
 | `mobile` | **Flutter** (flutter-tools), **Kotlin/Jetpack Compose**, Java Android, **React Native** (TS + NativeWind), **Swift/iOS** (sourcekit, xcodebuild.nvim en macOS, **xtool** sin Mac), teléfono acoplado | Flutter, adb, **scrcpy**, **xtool** + Swift + usbmuxd (Linux/WSL), watchman, CocoaPods |
-| `data` | **Jupyter en Neovim** (molten), `.ipynb` editables (jupytext), celdas `# %%` como en Spyder, REPL IPython, Quarto, CSV como tabla | kernel `neon-ds` (pandas, polars, numpy, sklearn, seaborn...), JupyterLab, VisiData, Harlequin, DuckDB |
-| `devops` | Docker, Terraform, Helm, Ansible, YAML/K8s | terraform, kubectl, helm, k9s, dive |
+| `data` | **Jupyter en Neovim** (molten), `.ipynb` editables (jupytext), celdas `# %%` y paneles de Spyder (variables, tablas, gráficos), REPL IPython, Quarto, CSV como tabla | kernel `neon-ds` (pandas, polars, numpy, sklearn, seaborn...), JupyterLab, VisiData, Harlequin, DuckDB |
+| `devops` | Docker, Terraform, Helm, Ansible, manifiestos de Kubernetes validados en yamlls, contenedores con sus logs (`;D`), compose (`<leader>k`), k9s (`;K`) | terraform, kubectl, helm, k9s, kubectx/kubens, stern, kind, dive |
 | `ai` | claudecode.nvim, sidekick.nvim, envío a agentes de Herdr | Claude Code, Codex, Gemini CLI, OpenCode, Herdr, engram, gentle-ai |
 | `security` | — | nmap, wireshark/tshark, mtr, gping, doggo, bandwhich, trivy, gitleaks, age, sops, mitmproxy |
 | `extra` | PHP, .NET, Ruby, Elixir, Scala, R, Julia, LaTeX, Zig, Typst, Clojure, Solidity, Nix (macOS/Linux) | runtimes de esos lenguajes |
@@ -203,6 +205,7 @@ Límites honestos:
 | `;e` | diagnósticos | | `<C-j>` | siguiente diagnóstico |
 | `;g` | lazygit | | `+` / `-` | incrementar / decrementar |
 | `;d` `;q` `;y` | lazydocker · lazysql · yazi | | `<leader>j` | saltar con flash |
+| `;D` | contenedores (shell, logs, puertos) | | `;K` / `<leader>ku` | k9s · docker compose up |
 | `<leader>ac` | Claude Code | | `<leader>ah` | enviar a agente de Herdr |
 | `<leader>at` | agente CLI (sidekick) | | `<leader>ya` | copiar `@ruta#Lx-y` |
 | `<leader>gd` | overlay de diff | | `<leader>gv` | diff view |
@@ -220,7 +223,7 @@ Límites honestos:
 | Java / Spring Boot | jdtls + Lombok, Spring Boot LS (completado de `application.yml`, beans), organize imports, extract method | java-debug | java-test (`<leader>t`) |
 | Kotlin / Jetpack Compose | kotlin-lsp (oficial de JetBrains), ktlint | kotlin-debug-adapter | neotest |
 | TypeScript / React / RN | vtsls, ESLint, Prettier, Tailwind (NativeWind) | js-debug-adapter | neotest |
-| Flutter / Dart | dartls vía flutter-tools (hot reload, dispositivos, DevTools) | Dart DAP | neotest-dart |
+| Flutter / Dart | dartls vía flutter-tools (hot reload al guardar, dispositivos, DevTools, FVM) | Dart DAP | neotest-dart |
 | Swift / iOS | sourcekit-lsp, xcodebuild.nvim (build, run, simuladores) | xcodebuild | xcodebuild |
 | Python / datos | basedpyright, ruff, venv-selector, molten, jupytext | debugpy | neotest-python |
 | Go · Rust · C/C++ | gopls · rust-analyzer (rustaceanvim) · clangd | delve · codelldb | neotest |
@@ -234,6 +237,7 @@ Límites honestos:
 - **Notebooks `.ipynb`** (Jupyter, Google Colab, Kaggle): ábrelos directo con `nvim notebook.ipynb`. jupytext los convierte en un script con celdas `# %%` y al guardar los vuelve a `.ipynb`.
 - **Ejecutar como en Spyder o PyCharm**: `\mi` elige el kernel (`neon-ds` ya viene listo), `\c` ejecuta la celda, `\n` ejecuta y avanza, `\A` ejecuta todo y `]x`/`[x` navegan entre celdas. Las salidas aparecen inline. En Ghostty, WezTerm o kitty también ves los gráficos; en Windows se abren en el visor del sistema.
 - **Consola IPython** al lado: `\st`. Envías código con `\sc` (celda), `\sl` (línea) o `\ss` (selección).
+- **Los paneles de Spyder**: `\v` abre el explorador de variables con nombre, tipo, tamaño y valor. `\V` muestra el DataFrame, array o lista bajo el cursor como tabla en VisiData. `\p` reúne los gráficos de la sesión: cada figura que muestra el kernel queda guardada, como en el panel *Plots*.
 - **Google Colab**: descarga el `.ipynb` y edítalo aquí. Para usar la GPU de Colab desde Neovim, conecta molten a un servidor Jupyter remoto con `:MoltenInit http://host:8888?token=...`.
 - **Explorar datos**: los CSV se ven como tabla (csvview). En la terminal tienes `vd datos.csv` (VisiData), `harlequin` (IDE SQL con DuckDB) y `jupyter lab` cuando quieras la interfaz web.
 
@@ -251,7 +255,9 @@ Límites honestos:
 ```bash
 neon update     # git pull, re-enlaza y sincroniza Neovim
 neon sync       # plugins, LSPs y parsers
-neon doctor     # revisa herramientas, fuentes y el venv
+neon doctor     # herramientas y problemas comunes: qué está bien, qué falla y cómo se arregla
+neon fix        # arregla solo los problemas comunes (neon fix --dry-run: qué haría)
+neon opsec on   # modo OPSEC (neon opsec: estado · neon opsec off: apagarlo)
 neon settings   # edita perfiles, IA, UI, navegador y teléfono
 neon web --help # navegador acoplado (alias: web)
 neon phone help # teléfono acoplado (alias: phone)
@@ -264,7 +270,8 @@ Para tus ajustes personales sin tocar el repo: `~/.config/fish/conf.d/zz-local.f
 ```
 install.sh · install.ps1           instaladores (Unix / Windows)
 bin/                               neon, neon.ps1, ide
-lib/                               neon-web.mjs (navegador), neon-mobile.mjs (teléfono), neon-dock.mjs/.ps1 (acoplar ventanas)
+lib/                               neon-web.mjs (navegador), neon-mobile.mjs (teléfono), neon-dock.mjs/.ps1 (acoplar ventanas),
+                                   neon-doctor.mjs (neon doctor / neon fix), neon-opsec.mjs (modo OPSEC)
 packages/Brewfile.*                paquetes por perfil (Homebrew)
 scripts/nvim-bootstrap.lua         instala Mason y Treesitter sin abrir la UI (y repara instalaciones cortadas)
 tests/                             suite de Neovim + pruebas de shell/terminal para Windows y Unix
@@ -282,13 +289,52 @@ AGENTS.md                          guía para que tu agente de IA modifique este
 
 ## Problemas comunes
 
-- **Los íconos se ven como cuadrados**: elige *BlexMono Nerd Font* en tu terminal.
-- **Treesitter no compila en Windows**: hace falta `gcc` (lo instala Scoop) y el CLI `tree-sitter`. Revisa con `neon doctor` y luego corre `:TSUpdate`.
-- **jdtls no arranca**: el servidor necesita Java 25 para ejecutarse (tus proyectos pueden usar 17 o 21: se registran como *runtimes*). Revisa que `java -version` responda 25, o instala Temurin 25.
-- **molten dice "No such kernel"**: corre `neon sync`, que registra los remote plugins, y elige `neon-ds` en `\mi`.
+**`neon fix` los arregla solo.** Revisa todo, te muestra cada comando antes de correrlo y pregunta una sola vez. Si no quieres tocar nada, `neon fix --dry-run` te muestra qué haría. En Neovim tienes lo mismo con `:NeonFix` y `:checkhealth neon`.
+
+```bash
+neon doctor          # qué está bien, qué falla y cómo se arregla
+neon fix             # lo arregla
+neon fix font java   # solo esos problemas (los nombres salen en neon doctor)
+```
+
+| Síntoma | Qué hace `neon fix` |
+|---|---|
+| Los íconos se ven como cuadrados | Instala *BlexMono Nerd Font*. Si tu terminal no es WezTerm, Ghostty ni Windows Terminal, elígela en sus ajustes |
+| `settings.json` con errores | Lo repara y deja un respaldo `.bak`: comas de más, comentarios, comillas simples, `"si"`/`"no"` y perfiles mal escritos (`backed` → `backend`, `ia` → `ai`) |
+| Sin resaltado: Treesitter no compila | Instala el compilador de C y el CLI `tree-sitter`, y recompila los parsers |
+| jdtls (Java) no arranca | Instala Java 25, que jdtls necesita para correr. Tus proyectos pueden seguir en 17 o 21 |
+| molten dice "No such kernel" | Rehace el Python de Neovim y el kernel `neon-ds`, y registra molten |
+| Windows: molten y los notebooks no arrancan ("bloqueado por una directiva de Control de aplicaciones") | Smart App Control bloquea el `python.exe` sin firma de los venvs: los rehace desde un Python firmado de python.org (si no tienes uno, instala Python 3.13 con Scoop) |
+| Faltan plugins, LSPs o parsers | Instala lo que falte **sin actualizar** nada |
+| No copia ni pega con el sistema (Linux/WSL) | Instala `wl-clipboard` o `xclip` |
+| El navegador o el teléfono no se acoplan | En macOS abre el panel de *Accesibilidad* para que actives tu terminal. En X11 instala `xdotool` y `wmctrl`. En Wayland (GNOME/KDE) acopla con `Super+←/→` |
+| Neovim muy antiguo (el de `apt` es 0.9) | Lo instala o actualiza: LazyVim necesita 0.11.2 o más |
+| Tu shell no carga Neon | Vuelve a enlazar las configs (con respaldo) y te pide abrir una terminal nueva |
+| Telemetría encendida | La apaga: ver [Privacidad y OPSEC](#privacidad-y-opsec) |
+
+Lo que no se arregla solo, `neon fix` te lo explica:
+
 - **Claude no aparece conectado**: en el panel de Claude escribe `/ide` y elige *Neovim*.
-- **Windows dice "An Application Control policy has blocked this file"** (o "bloqueado por la directiva de Device Guard"): es Smart App Control, que bloquea binarios sin firma ni reputación. `neon sync` recompila los parsers bloqueados, y el binario nuevo suele pasar. Si bloquea un formateador (`gofumpt`, `goimports`...), Neon lo salta con un solo aviso y usa el siguiente. Si bloquea un servidor LSP, como `gopls` (Go), te avisa por qué. También puede bloquear `lazygit`. Smart App Control no permite excepciones por programa. Puedes convivir con esos bloqueos o desactivarlo en *Seguridad de Windows → Control de aplicaciones*. Revisa antes cómo funciona en tu versión de Windows: en muchas, volver a activarlo exige reinstalar.
-- **El navegador o el teléfono se abren pero no se acoplan**: en macOS, dale permiso de *Accesibilidad* a tu terminal. En Wayland (GNOME/KDE) acóplalo con `Super+→`. En X11 instala `xdotool` y `wmctrl`.
+- **Windows dice "An Application Control policy has blocked this file"** (o "bloqueado por la directiva de Device Guard"): es Smart App Control, que bloquea binarios sin firma ni reputación. `neon doctor` te dice cuáles bloquea. `neon fix` recompila los parsers bloqueados, y el binario nuevo suele pasar. Si bloquea un formateador (`gofumpt`, `goimports`...), Neon lo salta con un solo aviso y usa el siguiente. Si bloquea un servidor LSP, como `gopls` (Go), te avisa por qué. Smart App Control no permite excepciones por programa. Puedes convivir con esos bloqueos o desactivarlo en *Seguridad de Windows → Control de aplicaciones*. Revisa antes cómo funciona en tu versión de Windows: en muchas, volver a activarlo exige reinstalar.
+
+## Privacidad y OPSEC
+
+**Telemetría cero por defecto.** Las CLIs reciben sus opt-outs desde `config/privacy.env`, que cargan fish, zsh, bash y PowerShell: Claude Code, gh, Homebrew, .NET, PowerShell, Next, Nuxt, Astro, Angular, Expo, Yarn, Terraform, pip, Hugging Face y más. En Windows además quedan como variables de tu usuario, porque PowerShell las lee antes de cargar el perfil. Lo que no se apaga con una variable lo apagan el instalador y `neon fix privacy`: Homebrew, Go, Flutter/Dart, Gemini CLI, Codex y atuin. Ni Neovim, ni WezTerm, ni Ghostty, ni lazygit, ni Herdr buscan actualizaciones por su cuenta: actualizas con `neon update`.
+
+**Superficie mínima siempre**: modelines apagadas, sin el servidor MCP de Spring Boot, git con `fsckObjects` y `safe.bareRepository`, y los comandos que empiezan con un espacio no quedan en el historial.
+
+**Modo OPSEC**: nada se ejecuta ni sale de tu equipo sin que lo pidas. Se activa con `neon opsec on` o con `--opsec` / `-Opsec` al instalar (el perfil `security` te lo ofrece). `neon opsec` muestra el estado y `neon opsec off` lo apaga.
+
+| Con OPSEC | |
+|---|---|
+| IA | Apagada (Claude Code, Copilot, sidekick, avante): tu código no sale del equipo |
+| Al abrir Neovim | No descarga plugins, LSPs, parsers ni el binario de blink, y no consulta GitHub. `neon sync` sí instala |
+| Al abrir un proyecto ajeno | No ejecuta su código: sin `.nvim.lua` (exrc) y sin formatear al guardar. Quedan apagados ESLint, Tailwind, Svelte y Kotlin LSP, que ejecutan configs JS o Gradle. rust-analyzer va sin `build.rs` ni macros, jdtls sin importar Gradle ni Maven, gopls sin bajar módulos y vtsls sin `@types` automáticos. Tampoco se muestran imágenes, porque pasarían por ImageMagick y podrían ser píxeles de rastreo |
+| git | Un `.git/config` ajeno no puede ejecutar nada: `GIT_CONFIG_*` fija `core.fsmonitor`, `hooksPath`, `sshCommand`, `pager`, `editor`, los helpers de credenciales y prohíbe `git://` |
+| Toolchains y paquetes | `GOTOOLCHAIN=local` y `RUSTUP_AUTO_INSTALL=0`. npm no corre `postinstall`: si lo necesitas, `npm rebuild <paquete>`. Homebrew no se autoactualiza |
+| Prompt e historiales | starship sin los módulos que ejecutan el toolchain del proyecto. Sin historial de less, node ni psql (ni de sqlite y python en macOS/Linux) |
+
+Lo que el modo OPSEC no cubre: un `.git/config` ajeno todavía puede pedir otras cosas, como filtros (`filter.*`). En Windows no se fijan los helpers de credenciales, porque Windows no admite variables vacías. Para código realmente hostil, usa una VM o un contenedor.
 
 ## Pruebas
 

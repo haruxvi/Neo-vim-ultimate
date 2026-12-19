@@ -1,0 +1,55 @@
+name: ultimate
+
+# Todos los perfiles a la vez (el IDE completo) en Linux y macOS: que se instale y funcione de verdad,
+# no solo el núcleo que prueba ci.yml
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ultimate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ultimate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - name: Espacio en disco (Linux)
+        if: runner.os == 'Linux'
+        # el perfil ultimate pesa: se quitan SDKs del runner que Neon no usa
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Instalar con el perfil ultimate
+        run: bash install.sh --profiles ultimate --yes --no-gui
+      - name: neon doctor
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+          node lib/neon-doctor.mjs doctor
+      - name: Chequeo headless de Neovim
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+          NEON_CHECK_OUT=report.txt nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])" </dev/null
+          cat report.txt
+          ! grep -q '^ERRORES' report.txt
+      - name: Suite de Neovim (todos los lenguajes)
+        run: |
+          eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+          eval "$(mise activate bash --shims)" || true
+          nvim --headless -c "lua dofile([[tests/nvim/neon_spec.lua]])" </dev/null
+      - name: Suite de shell y terminal
+        if: always()
+        run: bash tests/unix.sh

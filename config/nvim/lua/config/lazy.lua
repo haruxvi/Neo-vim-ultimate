@@ -40,7 +40,7 @@ require("lazy").setup({
   -- En modo OPSEC tampoco se instala nada al abrir Neovim (solo con `neon sync`).
   checker = { enabled = false },
   install = {
-    missing = not (neon.settings.security.opsec and vim.env.NEON_SYNC ~= "1"),
+    missing = not neon.offline(),
     colorscheme = { neon.settings.colorscheme, "tokyonight", "habamax" },
   },
   change_detection = { notify = false },

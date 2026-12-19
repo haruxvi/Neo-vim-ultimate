@@ -6,8 +6,10 @@
 #  ./install.sh --profiles web,backend,data --yes
 #
 #  Perfiles: web backend mobile data devops ai security extra   (o "ultimate": todos)
-#  Opciones: --yes  --no-packages  --no-gui  --no-nvim-sync  --link-only
+#  Opciones: --yes  --no-packages  --no-gui  --no-nvim-sync  --link-only  --opsec
 #            --shell fish|zsh|bash|keep  --dir RUTA  --help
+#            --only PASO[,PASO]  solo esos pasos (lo usa `neon fix`): prereqs packages runtimes
+#                                xtool fonts python ai privacy links opsec sync
 # ─────────────────────────────────────────────────────────────────────────────
 set -Eeuo pipefail
 
@@ -25,6 +27,8 @@ DO_PACKAGES=1
 DO_GUI=1
 DO_SYNC=1
 LINK_ONLY=0
+ONLY=""
+OPSEC=0
 LOGIN_SHELL=""
 TS="$(date +%Y%m%d-%H%M%S)"
 
@@ -49,6 +53,9 @@ while [[ $# -gt 0 ]]; do
     --no-gui) DO_GUI=0; shift ;;
     --no-nvim-sync) DO_SYNC=0; shift ;;
     --link-only) LINK_ONLY=1; DO_PACKAGES=0; DO_SYNC=0; shift ;;
+    --only) ONLY="${2:-}"; shift 2 ;;
+    --only=*) ONLY="${1#*=}"; shift ;;
+    --opsec) OPSEC=1; shift ;;
     --shell) LOGIN_SHELL="${2:-}"; shift 2 ;;
     --dir) NEON_DIR="${2:-}"; shift 2 ;;
     -h | --help) usage; exit 0 ;;
@@ -172,7 +179,7 @@ choose_profiles() {
     return
   fi
   PROFILES="$DEFAULT_PROFILES"
-  if can_prompt; then
+  if [[ -z $ONLY ]] && can_prompt; then
     cat >"$TTY" <<EOF
 
 ${c_cyan}Perfiles disponibles${c_rst}
@@ -216,6 +223,7 @@ ensure_brew() {
     load_brew || die "Homebrew no quedó disponible"
   fi
   export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_ANALYTICS=1
+  brew analytics off >/dev/null 2>&1 || true # persistente: también fuera de las shells de Neon
   ok "Homebrew $(brew --version | head -1 | awk '{print $2}')"
 }
 
@@ -279,6 +287,15 @@ install_runtimes() {
     mkdir -p "$HOME/.local/bin"
     ln -sf "$fl/bin/flutter" "$HOME/.local/bin/flutter"
     ln -sf "$fl/bin/dart" "$HOME/.local/bin/dart"
+  fi
+  # Flutter en Linux: lo que pide `flutter doctor` para compilar apps de escritorio (WSL las abre con WSLg)
+  if has_profile mobile && [[ $OS == linux ]]; then
+    case "$PKG" in
+      apt) linux_install clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev ;;
+      dnf) linux_install clang cmake ninja-build pkgconf-pkg-config gtk3-devel xz-devel libstdc++-devel ;;
+      pacman) linux_install clang cmake ninja pkgconf gtk3 xz ;;
+      zypper) linux_install clang cmake ninja pkg-config gtk3-devel xz-devel libstdc++-devel ;;
+    esac || warn "Dependencias de Flutter para Linux (escritorio)"
   fi
   if [[ $OS == macos ]] && has_profile mobile && [[ $DO_GUI -eq 1 ]]; then
     if [[ ! -d "/Applications/Android Studio.app" ]] && ask "¿Instalar Android Studio (SDK + emulador, ~3 GB)?" n; then
@@ -353,7 +370,9 @@ install_python() {
     uv venv --allow-existing --python 3.12 "$data/ds" >/dev/null
     uv pip install --python "$data/ds/bin/python" -q ipykernel ipython ipywidgets pandas numpy scipy matplotlib seaborn \
       scikit-learn statsmodels polars pyarrow duckdb openpyxl plotly tqdm
-    "$data/ds/bin/python" -m ipykernel install --user --name neon-ds --display-name "Python (Neon DS)" >/dev/null
+    # PYTHONSTARTUP: los paneles de Spyder (variables, tablas y gráficos) desde que arranca el kernel
+    "$data/ds/bin/python" -m ipykernel install --user --name neon-ds --display-name "Python (Neon DS)" \
+      --env PYTHONSTARTUP "$NEON_HOME/config/jupyter/neon_spyder.py" >/dev/null
     uv tool install -q jupyterlab || true
     uv tool install -q visidata || true
     uv tool install -q harlequin || true
@@ -515,8 +534,49 @@ nvim_sync() {
   has mise && eval "$(mise activate bash --shims)" || true
   has nvim || { warn "nvim no está en el PATH; omito la sincronización"; return 0; }
   step "Neovim: plugins, LSPs y parsers (la primera vez tarda varios minutos)"
-  nvim --headless -c "lua dofile([[$NEON_HOME/scripts/nvim-bootstrap.lua]])" </dev/null ||
+  # NEON_SYNC=1: con el modo OPSEC, Neovim solo descarga cuando se lo pides así
+  NEON_SYNC=1 nvim --headless -c "lua dofile([[$NEON_HOME/scripts/nvim-bootstrap.lua]])" </dev/null ||
     warn "Bootstrap de Neovim con errores (reintenta: neon sync)"
+}
+
+# Telemetría que no se apaga con una variable (Homebrew, Go, Flutter/Dart, Gemini, Codex, atuin):
+# la misma lógica que `neon fix privacy`
+apply_privacy() {
+  has node || { warn "Sin Node no puedo apagar la telemetría de Go/Flutter/Gemini/Codex (luego: neon fix privacy)"; return 0; }
+  step "Privacidad: telemetría apagada"
+  node "$NEON_HOME/lib/neon-doctor.mjs" fix privacy --yes || warn "Revisa: neon doctor privacy"
+}
+
+maybe_opsec() {
+  if [[ $OPSEC -eq 0 ]] && has_profile security && can_prompt &&
+    ask "¿Activar el modo OPSEC (sin IA, sin descargas automáticas, git y toolchains endurecidos)?" n; then
+    OPSEC=1
+  fi
+  [[ $OPSEC -eq 1 ]] || return 0
+  has node || { warn "El modo OPSEC necesita Node: instálalo y corre neon opsec on"; return 0; }
+  node "$NEON_HOME/lib/neon-opsec.mjs" on || warn "neon opsec on falló"
+}
+
+# --only: pasos sueltos (los usa `neon fix`)
+run_steps() {
+  load_brew || true
+  local s
+  for s in ${1//,/ }; do
+    case "$s" in
+      prereqs) base_prereqs ;;
+      packages) base_prereqs; install_packages ;;
+      runtimes) install_runtimes ;;
+      xtool) install_xtool ;;
+      fonts) install_fonts_linux ;;
+      python) install_python ;;
+      ai) install_ai ;;
+      privacy) apply_privacy ;;
+      links) link_configs ;;
+      opsec) OPSEC=1; maybe_opsec ;;
+      sync) nvim_sync ;;
+      *) die "Paso desconocido: $s (prereqs, packages, runtimes, xtool, fonts, python, ai, privacy, links, opsec, sync)" ;;
+    esac
+  done
 }
 
 summary() {
@@ -530,7 +590,7 @@ ${c_mag}━━━━━━━━━━━━━━━━━━━━━━━━
   3. ${c_cyan}nvim${c_rst}           → :LazyHealth para revisar, <leader>? atajos
   4. ${c_cyan}claude${c_rst}         → inicia sesión; en Herdr usa /ide para conectarlo a Neovim
   5. ${c_cyan}gh auth login${c_rst}  → para Octo (PRs en Neovim) y gitlinker
-  Actualizar: ${c_cyan}neon update${c_rst} · Diagnóstico: ${c_cyan}neon doctor${c_rst} · Ajustes: ~/.config/neon/settings.json
+  Actualizar: ${c_cyan}neon update${c_rst} · ¿Algo falla? ${c_cyan}neon fix${c_rst} · Ajustes: ~/.config/neon/settings.json
 EOF
 }
 
@@ -539,6 +599,10 @@ main() {
   printf '%s\n' "${c_cyan}Neon Vim Ultimate${c_rst} · ${OS}/${ARCH}${DISTRO:+ · $DISTRO}${c_dim} · repo: $NEON_HOME${c_rst}"
   choose_profiles
   info "Perfiles: $PROFILES"
+  if [[ -n $ONLY ]]; then
+    run_steps "$ONLY"
+    return
+  fi
   if [[ $DO_PACKAGES -eq 1 ]]; then
     base_prereqs
     install_packages
@@ -548,9 +612,11 @@ main() {
     install_ghostty_linux
     install_python
     install_ai
+    apply_privacy
   fi
   link_configs
   write_settings
+  maybe_opsec
   [[ $LINK_ONLY -eq 0 ]] && maybe_chsh
   [[ $DO_SYNC -eq 1 ]] && nvim_sync
   summary

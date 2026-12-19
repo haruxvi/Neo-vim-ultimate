@@ -62,6 +62,14 @@ vim.api.nvim_create_user_command(
   { desc = "Toggle format-on-save del buffer" }
 )
 
+-- ── Problemas comunes: diagnóstico y arreglo automático (lib/neon-doctor.mjs) ──
+vim.api.nvim_create_user_command("NeonFix", function(o)
+  local cmd = vim.list_extend({ "node", require("neon.web").script("neon-doctor.mjs"), "fix" }, o.fargs)
+  Snacks.terminal(cmd, { win = { position = "float" }, auto_close = false })
+end, { nargs = "*", desc = "Neon: arreglar solo los problemas comunes (neon fix)" })
+vim.api.nvim_create_user_command("NeonDoctor", "checkhealth neon", { desc = "Neon: diagnóstico (:checkhealth neon)" })
+require("neon.containers").setup() -- :Compose up|down|logs|ps|restart|build
+
 -- ── Copiar contexto para agentes (Claude Code / OpenCode / Codex) ────────
 map("n", "<leader>yf", agents.yank_relative_path, { desc = "Copiar ruta relativa#Llínea" })
 map("n", "<leader>yp", agents.yank_absolute_path, { desc = "Copiar ruta absoluta#Llínea" })

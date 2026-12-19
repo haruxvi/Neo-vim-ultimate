@@ -98,6 +98,17 @@ end
 M.settings = vim.tbl_deep_extend("force", vim.deepcopy(M.defaults), read_settings())
 M.expand_profiles(M.settings.profiles)
 
+--- Modo OPSEC (`neon opsec on`): nada se ejecuta ni sale de tu equipo sin que lo pidas
+M.opsec = type(M.settings.security) == "table" and M.settings.security.opsec == true
+if M.opsec then
+  M.settings.profiles.ai = false -- la IA manda tu código a la nube: se apaga aunque el perfil esté activo
+end
+
+--- OPSEC sin un `neon sync` en curso: al abrir Neovim no se descarga nada (plugins, LSPs, parsers)
+function M.offline()
+  return M.opsec and vim.env.NEON_SYNC ~= "1"
+end
+
 ---@param name string
 function M.has_profile(name)
   return M.settings.profiles[name] == true

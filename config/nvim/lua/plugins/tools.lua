@@ -17,6 +17,42 @@ return {
     "folke/snacks.nvim",
     keys = {
       { ";d", float_tool("lazydocker", "lazydocker"), desc = "Lazydocker" },
+      {
+        ";D",
+        function()
+          require("neon.containers").containers()
+        end,
+        desc = "Contenedores (shell, logs, puertos)",
+      },
+      { ";K", float_tool("k9s", "k9s · Kubernetes"), desc = "k9s (Kubernetes)" },
+      {
+        "<leader>ku",
+        function()
+          require("neon.containers").compose("up")
+        end,
+        desc = "compose up -d",
+      },
+      {
+        "<leader>kd",
+        function()
+          require("neon.containers").compose("down")
+        end,
+        desc = "compose down",
+      },
+      {
+        "<leader>kl",
+        function()
+          require("neon.containers").compose("logs")
+        end,
+        desc = "compose logs",
+      },
+      {
+        "<leader>kp",
+        function()
+          require("neon.containers").compose("ps")
+        end,
+        desc = "compose ps",
+      },
       { ";q", float_tool("lazysql", "lazysql"), desc = "Lazysql (bases de datos)" },
       { ";b", float_tool("btop", "btop"), desc = "btop (procesos)" },
       { ";x", float_tool({ vim.o.shell }, "terminal"), desc = "Terminal flotante" },

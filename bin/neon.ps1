@@ -2,7 +2,9 @@
   neon — utilidades de Neon Vim Ultimate (Windows)
     neon update     git pull + re-enlazar + sincronizar Neovim
     neon sync       plugins + LSPs (Mason) + parsers (Treesitter)
-    neon doctor     revisa herramientas, versiones y fuentes
+    neon doctor     revisa herramientas y problemas comunes (y cómo se arreglan)
+    neon fix        arregla solo los problemas comunes (neon fix --dry-run: qué haría)
+    neon opsec      modo OPSEC: nada se ejecuta ni sale de tu equipo sin que lo pidas (on|off)
     neon settings   edita ~/.config/neon/settings.json (perfiles, IA, UI)
     neon install    re-ejecuta el instalador completo (con opciones: & "$env:NEON_HOME\install.ps1" -Profiles ...)
     neon web        navegador a elección acoplado junto a la terminal (neon web --help)
@@ -13,38 +15,23 @@ $Command = if ($args.Count -gt 0) { [string]$args[0] } else { 'help' }
 $Rest = @(if ($args.Count -gt 1) { $args[1..($args.Count - 1)] })
 
 $NeonHome = if ($env:NEON_HOME) { $env:NEON_HOME } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
-$Settings = Join-Path $HOME '.config\neon\settings.json'
+$Settings = if ($env:NEON_SETTINGS) { $env:NEON_SETTINGS } else { Join-Path $HOME '.config\neon\settings.json' }
 
 function Invoke-Sync {
   $boot = (Join-Path $NeonHome 'scripts\nvim-bootstrap.lua') -replace '\\', '/'
-  $null | nvim --headless -c "lua dofile([[$boot]])"
+  # NEON_SYNC=1: también con el modo OPSEC, que no descarga nada al abrir Neovim
+  $env:NEON_SYNC = '1'
+  try { $null | nvim --headless -c "lua dofile([[$boot]])" }
+  finally { Remove-Item Env:NEON_SYNC -ErrorAction SilentlyContinue }
 }
 
-function Invoke-Doctor {
-  Write-Host "Neon Vim Ultimate · $NeonHome`n" -ForegroundColor Cyan
-  $tools = 'nvim', 'git', 'gh', 'herdr', 'pwsh', 'wezterm', 'starship', 'lazygit', 'lazydocker', 'lazysql', 'yazi', 'rg', 'fd',
-  'fzf', 'bat', 'eza', 'zoxide', 'delta', 'tree-sitter', 'gcc', 'node', 'npm', 'uv', 'python', 'java', 'mvn', 'gradle', 'go',
-  'kotlin', 'flutter', 'dart', 'adb', 'scrcpy', 'sqlite3', 'duckdb', 'docker', 'claude', 'codex', 'gemini', 'opencode', 'nmap', 'trivy', 'gitleaks'
-  foreach ($t in $tools) {
-    $cmd = Get-Command $t -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) {
-      $v = ''
-      try { $v = (& $t --version 2>$null | Select-Object -First 1) -as [string] } catch { }
-      if ($v.Length -gt 60) { $v = $v.Substring(0, 60) }
-      Write-Host ('  ✔ {0,-12} {1}' -f $t, $v) -ForegroundColor Green
-    }
-    else { Write-Host ('  · {0,-12} (no instalado)' -f $t) -ForegroundColor Yellow }
+function Invoke-NeonNode([string]$script, [object[]]$argv) {
+  if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Host "neon $Command necesita Node.js: instálalo (scoop install nodejs-lts) o corre neon install" -ForegroundColor Red
+    exit 1
   }
-  $fonts = @(Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\Fonts", "$env:WINDIR\Fonts" -ErrorAction SilentlyContinue | Where-Object Name -match 'BlexMono')
-  if ($fonts) { Write-Host '  ✔ fuente BlexMono Nerd Font' -ForegroundColor Green } else { Write-Host '  ✘ fuente BlexMono Nerd Font no encontrada' -ForegroundColor Red }
-  $venv = Join-Path $env:LOCALAPPDATA 'neon\venv\Scripts\python.exe'
-  if (Test-Path $venv) { Write-Host '  ✔ venv python3 de Neovim' -ForegroundColor Green } else { Write-Host '  ✘ venv python3 de Neovim (neon install -NoNvimSync)' -ForegroundColor Red }
-  if (Test-Path $Settings) { Write-Host "  ✔ ajustes: $Settings" -ForegroundColor Green }
-  # iOS sin Mac: xtool vive dentro de WSL
-  $xtool = if (Get-Command wsl.exe -ErrorAction SilentlyContinue) { (wsl.exe -- bash -lc 'command -v xtool' 2>$null | Out-String) -replace "`0", '' } else { '' }
-  if ($LASTEXITCODE -eq 0 -and $xtool -match '/xtool\s*$') { Write-Host '  ✔ xtool en WSL (iOS: neon phone run)' -ForegroundColor Green }
-  else { Write-Host '  · xtool en WSL (iOS sin Mac: install.sh -Profiles mobile dentro de WSL)' -ForegroundColor Yellow }
-  Write-Host "`nDentro de Neovim: :LazyHealth  ·  :checkhealth  ·  :Mason"
+  & node (Join-Path $NeonHome "lib\$script") @argv
+  exit $LASTEXITCODE
 }
 
 switch ($Command) {
@@ -54,10 +41,11 @@ switch ($Command) {
     Invoke-Sync
   }
   'sync' { Invoke-Sync }
-  'doctor' { Invoke-Doctor }
+  { $_ -in 'doctor', 'fix' } { Invoke-NeonNode 'neon-doctor.mjs' (@($Command) + $Rest) }
+  'opsec' { Invoke-NeonNode 'neon-opsec.mjs' $Rest }
   'settings' { nvim $Settings }
   'install' { & (Join-Path $NeonHome 'install.ps1') }
-  'web' { & node (Join-Path $NeonHome 'lib\neon-web.mjs') @Rest; exit $LASTEXITCODE }
-  { $_ -in 'phone', 'mobile' } { & node (Join-Path $NeonHome 'lib\neon-mobile.mjs') @Rest; exit $LASTEXITCODE }
-  default { Get-Content $PSCommandPath -TotalCount 10 | Select-Object -Skip 1 | ForEach-Object { $_.TrimStart() } }
+  'web' { Invoke-NeonNode 'neon-web.mjs' $Rest }
+  { $_ -in 'phone', 'mobile' } { Invoke-NeonNode 'neon-mobile.mjs' $Rest }
+  default { Get-Content $PSCommandPath -TotalCount 11 -Encoding UTF8 | Select-Object -Skip 1 | ForEach-Object { $_.TrimStart() } }
 }
