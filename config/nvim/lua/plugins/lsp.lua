@@ -78,6 +78,13 @@ return {
       end
 
       opts.servers = opts.servers or {}
+      -- pip crea basedpyright-langserver.exe sin firma y Smart App Control puede bloquearlo;
+      -- el python.exe del venv de Mason sí está firmado y arranca el mismo servidor
+      local venv_py = vim.fn.stdpath("data") .. "/mason/packages/basedpyright/venv/Scripts/python.exe"
+      if neon.is_win and type(opts.servers.basedpyright) == "table" and vim.uv.fs_stat(venv_py) then
+        opts.servers.basedpyright.cmd =
+          { venv_py, "-c", "import sys; from basedpyright.langserver import main; sys.exit(main())", "--stdio" }
+      end
       if neon.has_profile("web") or neon.has_profile("mobile") then
         opts.servers.html = opts.servers.html or {}
         opts.servers.emmet_language_server = opts.servers.emmet_language_server or {}

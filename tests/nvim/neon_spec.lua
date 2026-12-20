@@ -220,7 +220,11 @@ local function client(buf, pattern, ms)
       return l:find(pattern, 1, true) ~= nil and (l:find("ERROR", 1, true) or l:find("WARN", 1, true))
     end, log)
     for _, l in ipairs(hits) do
-      if l:find("Control de aplicaciones", 1, true) or l:find("Application Control", 1, true) then
+      if
+        l:find("Control de aplicaciones", 1, true)
+        or l:find("Application Control", 1, true)
+        or l:find("Device Guard", 1, true)
+      then
         skip("Windows (Smart App Control) bloquea un archivo de " .. pattern .. " (mira :checkhealth neon)")
       end
     end

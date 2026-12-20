@@ -677,6 +677,13 @@ Test-Case 'neon phone run: detecta Flutter, Expo, React Native, Android, KMP y C
   }
   Assert ($plan.launch -eq 'com.neon.kmp') "applicationId no leído: $($plan.launch)"
 }
+Test-Case 'xtool usa tu distro de WSL, no la interna de Docker Desktop' {
+  Need node
+  $url = ([Uri](Join-Path $Repo 'lib\neon-mobile.mjs')).AbsoluteUri
+  $code = "import('$url').then((m) => console.log([m.userDistro('docker-desktop\r\nUbuntu-24.04\r\n'), m.userDistro('docker-desktop\n')].join('|')))"
+  $got = node -e $code
+  Assert ($got -eq 'Ubuntu-24.04|') "obtenido: $got"
+}
 Test-Case 'Herdr: atajos de navegador (prefix+shift+o) y teléfono (prefix+m)' {
   foreach ($cfg in 'config.toml', 'config.windows.toml') {
     $t = Get-Content (Join-Path $Repo "config\herdr\$cfg") -Raw

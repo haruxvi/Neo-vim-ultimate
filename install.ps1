@@ -239,15 +239,17 @@ function Install-Packages {
   if (Test-Profile 'mobile') {
     $distros = @()
     if (Test-Cmd wsl.exe) {
-      $list = @(wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
+      # sin las distros internas de Docker Desktop, Rancher Desktop o Podman: no tienen bash
+      $list = @(wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } |
+          Where-Object { $_ -and $_ -notmatch '^(docker-desktop|rancher-desktop|podman-machine)' })
       if ($LASTEXITCODE -eq 0) { $distros = $list } # sin distros, wsl.exe imprime ayuda y sale con error
     }
     if ($distros.Count -gt 0) {
       Write-Info "iOS: xtool corre dentro de WSL ($($distros[0])). Instálalo ahí con el perfil mobile:"
-      Write-Host '  wsl -- bash -c "curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.sh | bash -s -- --profiles mobile --yes"' -ForegroundColor DarkGray
+      Write-Host "  wsl -d $($distros[0]) -- bash -c `"curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/install.sh | bash -s -- --profiles mobile --yes`"" -ForegroundColor DarkGray
       Write-Host '  y para el iPhone por USB: winget install usbipd  ·  usbipd attach --wsl --busid <id>' -ForegroundColor DarkGray
     }
-    else { Write-Info 'iOS: xtool necesita WSL. Instálalo con "wsl --install" (pide reiniciar) y corre install.sh dentro con el perfil mobile.' }
+    else { Write-Info 'iOS: xtool necesita una distro de WSL (la de Docker Desktop no sirve). Instálala con "wsl --install -d Ubuntu" (pide reiniciar) y corre install.sh dentro con el perfil mobile.' }
   }
 
   Write-Step 'Módulos de PowerShell'

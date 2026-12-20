@@ -38,7 +38,7 @@ jobs:
       - name: Recursos tras instalar
         # como anotaciones: si un paso muere por falta de disco o memoria, se ve sin bajar los logs
         run: |
-          echo "::notice title=Disco tras instalar::$(df -h / "$HOME" | tail -n +2 | awk '{print $6": "$4" libres de "$2}' | tr '\n' ' ')"
+          echo "::notice title=Disco tras instalar::$(df -h / "$HOME" | tail -n +2 | awk '{print $NF": "$4" libres de "$2}' | tr '\n' ' ')"
           if [ "$RUNNER_OS" = Linux ]; then mem="$(free -m | awk 'NR==2{print $7" MB libres de "$2" MB"}')"; else mem="$(( $(sysctl -n hw.memsize) / 1048576 )) MB"; fi
           echo "::notice title=Memoria::$mem"
       - name: neon doctor
