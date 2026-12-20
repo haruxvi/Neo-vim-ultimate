@@ -231,6 +231,11 @@ bundle() {
   local file="$NEON_HOME/packages/$1"
   [[ -f $file ]] || return 0
   info "brew bundle ($1)"
+  # Homebrew ya no instala fórmulas de taps de terceros sin `brew trust`: solo las que pide este Brewfile
+  local formula
+  for formula in $(sed -n 's|^brew "\([^"/]*/[^"/]*/[^"/]*\)".*|\1|p' "$file"); do
+    brew trust --formula "$formula" >/dev/null 2>&1 || true
+  done
   brew bundle --file="$file" --no-upgrade || warn "Algunos paquetes de $1 fallaron (continúo)"
 }
 
@@ -275,8 +280,12 @@ install_runtimes() {
   if has_profile backend && ! has rustup && ! [[ -x "$HOME/.cargo/bin/rustup" ]]; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile default || warn "rustup"
   fi
-  if has_profile backend && [[ -x "$HOME/.cargo/bin/rustup" ]]; then
-    "$HOME/.cargo/bin/rustup" component add rust-analyzer rust-src >/dev/null 2>&1 && ok "Rust + rust-analyzer" || warn "rust-analyzer"
+  local rup
+  rup="$(command -v rustup 2>/dev/null || echo "$HOME/.cargo/bin/rustup")" # el de Homebrew o el de rustup.rs
+  if has_profile backend && [[ -x $rup ]]; then
+    # el rustup de Homebrew no trae toolchain: sin una por defecto no hay cargo ni rust-analyzer
+    "$rup" default >/dev/null 2>&1 || "$rup" default stable >/dev/null 2>&1 || warn "rustup default stable"
+    "$rup" component add rust-analyzer rust-src >/dev/null 2>&1 && ok "Rust + rust-analyzer" || warn "rust-analyzer"
   fi
   if has_profile mobile && [[ $OS == linux ]] && ! has flutter; then
     local fl="$HOME/.local/share/flutter"

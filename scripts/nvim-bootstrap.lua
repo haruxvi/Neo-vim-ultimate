@@ -175,24 +175,32 @@ else
     return refreshed and not busy()
   end, 5000, "Mason")
 
-  -- b) reintento en serie de lo que falte
+  -- b) reintento en serie de lo que falte, dos veces: las descargas grandes (jdtls, omnisharp)
+  --    a veces se cortan en la primera
   local failed = {}
+  local function install(name, p)
+    log("Mason: instalando " .. name)
+    mason_cleanup(name, p)
+    local reason
+    pcall(function()
+      p:install({}, function(success, err)
+        reason = not success and tostring(err) or nil
+      end)
+    end)
+    wait_stable(function()
+      return not p:is_installing()
+    end, 1000, "Mason " .. name)
+    if reason then
+      log(("Mason: %s falló: %s"):format(name, reason:gsub("%s+", " "):sub(1, 300)))
+    end
+    return p:is_installed()
+  end
   for _, name in ipairs(names) do
     local p = pkg(name)
     if not p then
       failed[#failed + 1] = name .. " (no está en el registro)"
-    elseif not p:is_installed() then
-      log("Mason: instalando " .. name)
-      mason_cleanup(name, p)
-      pcall(function()
-        p:install()
-      end)
-      wait_stable(function()
-        return not p:is_installing()
-      end, 1000, "Mason " .. name)
-      if not p:is_installed() then
-        failed[#failed + 1] = name
-      end
+    elseif not p:is_installed() and not install(name, p) and not install(name, p) then
+      failed[#failed + 1] = name
     end
   end
   status.mason_failed = failed
@@ -220,7 +228,8 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
     end
     local function missing()
       local have = {}
-      for _, lang in ipairs(ts.get_installed() or {}) do
+      -- solo parsers: get_installed() cuenta también las queries, que se copian antes de compilar
+      for _, lang in ipairs(ts.get_installed("parsers") or {}) do
         have[lang] = true
       end
       return vim.tbl_filter(function(lang)
@@ -234,6 +243,17 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
       local ok, kids = pcall(vim.api.nvim_get_proc_children, vim.fn.getpid())
       return ok and #kids > 0
     end
+    local function install(langs)
+      treesitter_cleanup(langs)
+      local ok_task, task = pcall(ts.install, langs, { summary = true, force = true })
+      if ok_task and task and task.wait then
+        pcall(task.wait, task, timeout_ms)
+      end
+      -- wait() puede volver antes de que terminen las compilaciones (pasó en macOS con Neovim 0.13)
+      wait_stable(function()
+        return not children_busy()
+      end, 5000, "Treesitter")
+    end
     vim.wait(5000, function()
       return false
     end, 500)
@@ -244,11 +264,7 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
     local rest = missing()
     if #rest > 0 then
       log("Treesitter: reintentando " .. table.concat(rest, ", "))
-      treesitter_cleanup(rest)
-      local ok_task, task = pcall(ts.install, rest, { summary = true, force = true })
-      if ok_task and task and task.wait then
-        pcall(task.wait, task, timeout_ms)
-      end
+      install(rest)
       rest = missing()
     end
     -- c) instalados no siempre significa cargables: un binario a medio escribir o bloqueado
@@ -269,12 +285,8 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
     end
     local bad = broken()
     if #bad > 0 then
-      log("Treesitter: no cargan, recompilando " .. table.concat(bad, ", "))
-      treesitter_cleanup(bad)
-      local ok_task, task = pcall(ts.install, bad, { summary = true, force = true })
-      if ok_task and task and task.wait then
-        pcall(task.wait, task, timeout_ms)
-      end
+      log(("Treesitter: no cargan, recompilando %s (%s: %s)"):format(table.concat(bad, ", "), bad[1], reasons[bad[1]]))
+      install(bad)
       bad = broken()
     end
     for _, lang in ipairs(bad) do

@@ -173,6 +173,13 @@ return {
       if neon.has_profile("web") or neon.has_profile("mobile") then
         vim.list_extend(opts.ensure_installed, { "html-lsp", "css-lsp", "emmet-language-server", "prettierd" })
       end
+      -- shortcut: en macOS el registro de Mason pide netcoredbg-osx-amd64.tar.gz, que netcoredbg 3.2
+      -- ya no publica (solo osx-arm64.zip), así que siempre falla. Quitarlo cuando el registro se corrija.
+      if neon.is_mac then
+        opts.ensure_installed = vim.tbl_filter(function(name)
+          return name ~= "netcoredbg"
+        end, opts.ensure_installed)
+      end
       opts.ensure_installed = neon.offline() and {} or uniq(opts.ensure_installed)
     end,
     -- OPSEC: sin mason-registry.refresh() (consulta GitHub una vez al día) ni instalaciones al abrir

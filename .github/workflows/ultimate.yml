@@ -53,9 +53,11 @@ jobs:
         run: |
           eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-          NEON_CHECK_OUT=report.txt nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])" </dev/null
+          # perl corta a Neovim a los 15 min (macOS no trae timeout) y report.txt dice en qué archivo iba
+          NEON_CHECK_OUT=report.txt perl -e 'alarm shift; exec @ARGV' 900 nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])" </dev/null ||
+            echo "::error title=nvim-check no terminó::código $? · $(tr '\n' ' ' < report.txt)"
           cat report.txt
-          ! grep -q '^ERRORES' report.txt
+          ! grep -qE '^(ERRORES|en curso)' report.txt
       - name: Suite de Neovim (todos los lenguajes)
         if: ${{ !cancelled() }}
         timeout-minutes: 90

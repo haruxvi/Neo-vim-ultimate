@@ -87,7 +87,7 @@ jobs:
           eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           NEON_CHECK_OUT=report.txt nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])" </dev/null
           cat report.txt
-          ! grep -q '^ERRORES' report.txt
+          ! grep -qE '^(ERRORES|en curso)' report.txt
       - name: Chequeo headless de Neovim (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -96,7 +96,7 @@ jobs:
           $env:NEON_CHECK_OUT = 'report.txt'
           $null | nvim --headless -c "lua dofile([[scripts/nvim-check.lua]])"
           Get-Content report.txt
-          if (Select-String -Path report.txt -Pattern '^ERRORES' -Quiet) { exit 1 }
+          if (Select-String -Path report.txt -Pattern '^(ERRORES|en curso)' -Quiet) { exit 1 }
       - name: Suite de Neovim (Unix)
         if: runner.os != 'Windows'
         env:

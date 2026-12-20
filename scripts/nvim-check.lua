@@ -3,12 +3,16 @@
 -- Abre un archivo de ejemplo por stack, deja que carguen los plugins por filetype
 -- y reporta errores (notificaciones ERROR y mensajes "Error detected...").
 local errors = {}
-local real_notify = vim.notify
-vim.notify = function(msg, level, opts)
-  if level and level >= vim.log.levels.ERROR then
+-- Sin encadenar al vim.notify anterior: al arrancar es la cola de LazyVim, que reenvía sus avisos
+-- a vim.notify. Si este los volviera a encolar, la cola no se vaciaría nunca (en CI llenó la memoria).
+vim.notify = function(msg, level)
+  level = level or vim.log.levels.INFO
+  if level >= vim.log.levels.ERROR then
     errors[#errors + 1] = "[notify] " .. tostring(msg)
   end
-  return real_notify(msg, level, opts)
+  if level >= vim.log.levels.WARN then
+    io.stdout:write(("[notify] %s\n"):format(tostring(msg)))
+  end
 end
 
 local dir = vim.fs.joinpath(vim.fn.stdpath("cache"), "neon-check")
@@ -32,9 +36,32 @@ local samples = {
   { "init.lua", { "local x = 1", "return x" } },
 }
 
+-- Errores en :messages. Se lee después de cada archivo: el historial guarda 500 mensajes y el
+-- progreso de los LSP lo llena, así que un error del principio ya no estaría al final.
+local seen = {}
+local function scan_messages()
+  local lines = vim.split(vim.api.nvim_exec2("messages", { output = true }).output or "", "\n", { plain = true })
+  for i, line in ipairs(lines) do
+    local err = (line:match("Error detected") or line:match("^E%d+:")) and line
+    if line:match("^stack traceback") and i > 1 then
+      -- el error es la línea anterior (o las dos, como en "Lua callback:" + el mensaje)
+      local head = lines[i - 2] or ""
+      err = (head:match(":$") and not head:match("^stack traceback") and head .. " " or "") .. lines[i - 1]
+    end
+    if err and not seen[err] then
+      seen[err] = true
+      errors[#errors + 1] = "[msg] " .. err
+    end
+  end
+end
+
+local out = vim.env.NEON_CHECK_OUT or vim.fs.joinpath(dir, "report.txt")
 local t0 = vim.uv.hrtime()
 local slow = {} -- archivos que tardan en abrir (algo síncrono en un plugin o el equipo sin memoria)
 for _, s in ipairs(samples) do
+  scan_messages()
+  -- si Neovim se cuelga y lo cortan, el reporte queda diciendo en qué archivo iba
+  vim.fn.writefile({ ("en curso: %s (a los %.0f s)"):format(s[1], (vim.uv.hrtime() - t0) / 1e9) }, out)
   local path = vim.fs.joinpath(dir, s[1])
   vim.fn.writefile(s[2], path)
   local t = vim.uv.hrtime()
@@ -59,12 +86,7 @@ for _, mod in ipairs({ "neon", "neon.utils", "neon.agents", "neon.notebook", "ne
   end
 end
 
-local messages = vim.api.nvim_exec2("messages", { output = true }).output or ""
-for line in messages:gmatch("[^\n]+") do
-  if line:match("Error detected") or line:match("^E%d+:") or line:match("stack traceback") then
-    errors[#errors + 1] = "[msg] " .. line
-  end
-end
+scan_messages()
 
 local stats = require("lazy").stats()
 local report = {
@@ -93,7 +115,6 @@ end
 if #slow > 0 then
   report[#report + 1] = "Lentos al abrir: " .. table.concat(slow, ", ")
 end
-local out = vim.env.NEON_CHECK_OUT or vim.fs.joinpath(dir, "report.txt")
 vim.fn.writefile(report, out)
 io.stdout:write(table.concat(report, "\n") .. "\n")
 -- En GitHub Actions, como anotaciones: se leen sin bajar los logs
@@ -110,4 +131,5 @@ if vim.env.GITHUB_ACTIONS == "true" then
     annotate("warning", "nvim-check lento", table.concat(slow, ", "))
   end
 end
+io.stdout:flush() -- con stdout en una tubería (CI), si la salida se cuelga lo escrito se perdería
 vim.cmd("qa!")

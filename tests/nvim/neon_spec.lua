@@ -27,13 +27,16 @@ end
 -- Notificaciones: se registran todas (algunos casos las revisan) y los ERROR aparte
 local notes, error_notes = {}, {}
 local current_test = "arranque"
-local real_notify = vim.notify
-vim.notify = function(msg, level, opts)
-  notes[#notes + 1] = { msg = tostring(msg), level = level or vim.log.levels.INFO }
-  if level and level >= vim.log.levels.ERROR then
+-- Se muestran como el vim.notify de Neovim, sin encadenar al anterior: al arrancar es la cola de
+-- LazyVim, que reenvía sus avisos a vim.notify; si se los devolviera, no se vaciaría nunca.
+vim.notify = function(msg, level)
+  level = level or vim.log.levels.INFO
+  notes[#notes + 1] = { msg = tostring(msg), level = level }
+  if level >= vim.log.levels.ERROR then
     error_notes[#error_notes + 1] = ("[%s] %s"):format(current_test, tostring(msg))
   end
-  return real_notify(msg, level, opts)
+  local hl = level >= vim.log.levels.ERROR and "ErrorMsg" or level == vim.log.levels.WARN and "WarningMsg" or nil
+  pcall(vim.api.nvim_echo, { { tostring(msg), hl } }, true, {})
 end
 
 -- Vigilante: si algo se cuelga, escribe el reporte y sale con código 3
@@ -228,13 +231,24 @@ local function client(buf, pattern, ms)
         skip("Windows (Smart App Control) bloquea un archivo de " .. pattern .. " (mira :checkhealth neon)")
       end
     end
+    -- sin líneas del servidor en el log: puede que ni arrancó (ejecutable que Mason sigue instalando)
+    local installing = {}
+    pcall(function()
+      for _, p in ipairs(require("mason-registry").get_all_packages()) do
+        if p:is_installing() then
+          installing[#installing + 1] = p.name
+        end
+      end
+    end)
+    local tail = #hits > 0 and vim.list_slice(hits, math.max(1, #hits - 2)) or vim.list_slice(log, #log - 1)
     error(
-      ("%s no se conectó · %s · ft=%s · clientes=%s · log: %s"):format(
+      ("%s no se conectó · %s · ft=%s · clientes=%s · Mason instalando: %s · log: %s"):format(
         pattern,
         vim.api.nvim_buf_get_name(buf),
         vim.bo[buf].filetype,
         table.concat(names, ","),
-        table.concat(vim.list_slice(hits, math.max(1, #hits - 2)), " | "):sub(1, 600)
+        #installing > 0 and table.concat(installing, ",") or "nada",
+        table.concat(tail, " | "):sub(1, 600)
       ),
       0
     )
@@ -1135,20 +1149,42 @@ end
 -- ═══════════════════════════════════════════════════════════════════════════
 section("Linters (nvim-lint)")
 
+--- Corre los linters del buffer y espera el diagnóstico `code` (o uno que diga `word`). Si no llega,
+--- el fallo trae el error de try_lint, lo que imprime el linter solo y los avisos (en CI no hay más)
+local function lint_check(buf, cmd, code, word)
+  local okl, err = pcall(require("lint").try_lint)
+  if diag(buf, code, 30000) or diag(buf, word, 5000) then
+    return
+  end
+  local r = run({ cmd, vim.api.nvim_buf_get_name(buf) })
+  local warns = {}
+  for _, n in ipairs(vim.list_slice(notes, math.max(1, #notes - 10))) do
+    if n.level >= vim.log.levels.WARN then
+      warns[#warns + 1] = n.msg
+    end
+  end
+  error(
+    ("%s no reportó · try_lint: %s · %s · código %s: %s · avisos: %s"):format(
+      cmd,
+      okl and "ok" or tostring(err),
+      vim.fn.exepath(cmd),
+      tostring(r.code),
+      ((r.stdout or "") .. (r.stderr or "")):gsub("%s+", " "):sub(1, 300),
+      table.concat(warns, " | ")
+    ),
+    0
+  )
+end
+
 test("Dockerfile · hadolint marca imagen sin tag", function()
   need_profile("devops")
   load("nvim-lint")
-  local buf = open(write("lint/Dockerfile", "FROM ubuntu\nRUN apt-get install -y curl\n"))
-  pcall(require("lint").try_lint)
-  local d = diag(buf, "DL3006", 30000) or diag(buf, "tag", 5000)
-  ok(d, "hadolint no reportó: " .. diags_text(buf))
+  lint_check(open(write("lint/Dockerfile", "FROM ubuntu\nRUN apt-get install -y curl\n")), "hadolint", "DL3006", "tag")
 end)
 
 test("Markdown · markdownlint marca encabezado sin espacio", function()
   load("nvim-lint")
-  local buf = open(write("lint/notas.md", "#Titulo\n\nTexto\n"))
-  pcall(require("lint").try_lint)
-  ok(diag(buf, "MD018", 30000) or diag(buf, "space", 5000), "markdownlint no reportó: " .. diags_text(buf))
+  lint_check(open(write("lint/notas.md", "#Titulo\n\nTexto\n")), "markdownlint-cli2", "MD018", "space")
 end)
 
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -1352,8 +1388,10 @@ test("Hurl: request real contra servidor local", function()
   need(py)
   local port = 18000 + math.random(1, 999)
   write("api/index.html", "hola neon")
+  local listening, server_err = false, ""
   local server = vim.system({
     py,
+    "-u",
     "-m",
     "http.server",
     tostring(port),
@@ -1361,9 +1399,20 @@ test("Hurl: request real contra servidor local", function()
     "127.0.0.1",
     "--directory",
     vim.fs.joinpath(tmp, "api"),
+  }, {
+    stdout = function(_, data)
+      listening = listening or (data or ""):find("Serving HTTP", 1, true) ~= nil
+    end,
+    stderr = function(_, data)
+      server_err = server_err .. (data or "")
+    end,
   })
   local okk, res = pcall(function()
-    wait(2500)
+    -- se espera a que escuche: en macOS el primer arranque de Python puede tardar varios segundos
+    local up = wait(30000, function()
+      return listening
+    end)
+    ok(up, ("el servidor de prueba (%s -m http.server) no arrancó: %s"):format(py, server_err))
     local hurl = write(
       "api/test.hurl",
       ('GET http://127.0.0.1:%d/index.html\nHTTP 200\n[Asserts]\nbody contains "neon"\n'):format(port)
