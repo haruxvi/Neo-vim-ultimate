@@ -34,6 +34,10 @@ jobs:
           docker image prune -af >/dev/null 2>&1 || true
           df -h /
       - name: Instalar con el perfil ultimate
+        env:
+          # remotes (R) usa en CI un token incluido que GitHub ya revocó (401): con el del job, que solo
+          # puede leer este repo, Mason instala r-languageserver
+          GITHUB_PAT: ${{ github.token }}
         run: bash install.sh --profiles ultimate --yes --no-gui
       - name: Recursos tras instalar
         # como anotaciones: si un paso muere por falta de disco o memoria, se ve sin bajar los logs

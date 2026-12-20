@@ -409,7 +409,7 @@ test("extras de LazyVim según perfiles", function()
     return spec.import
   end, neon.extras())
   local set = {}
-  for _, i in ipairs(imports) do
+  for _, i in pairs(imports) do -- pairs: los fragmentos sin import (nvim-lint junto a lang.elixir) dejan huecos
     set[i:gsub("^lazyvim%.plugins%.extras%.", "")] = true
   end
   for _, core in ipairs({ "dap.core", "test.core", "lang.markdown", "lang.json", "editor.overseer" }) do

@@ -282,12 +282,14 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
     -- c) instalados no siempre significa cargables: un binario a medio escribir o bloqueado
     --    por Smart App Control (Windows) falla al cargarse. Se recompilan una vez.
     local reasons = {}
+    local parser_dir = require("nvim-treesitter.config").get_install_dir("parser")
     local function broken()
-      vim.o.rtp = vim.o.rtp -- si site/ no existía al arrancar, Neovim no ve los parsers nuevos hasta refrescar el rtp
       local bad = {}
       for _, lang in ipairs(wanted) do
         if not vim.tbl_contains(rest, lang) then
-          local ok_add, res, err = pcall(vim.treesitter.language.add, lang)
+          -- por ruta y no por el rtp: si site/ no existía al arrancar, esta sesión de Neovim no busca ahí
+          local path = vim.fs.joinpath(parser_dir, lang .. ".so")
+          local ok_add, res, err = pcall(vim.treesitter.language.add, lang, { path = path })
           if not ok_add or not res then
             bad[#bad + 1] = lang
             reasons[lang] = tostring(err or res)
