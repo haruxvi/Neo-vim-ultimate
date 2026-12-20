@@ -265,6 +265,20 @@ if (p.web !== true || p.backend !== true || "backed" in p) { console.log(JSON.st
 }
 t "neon fix repara un settings.json roto y deja respaldo" case_fix_settings
 
+case_fix_privacy_dart() {
+  need node
+  [[ $(uname -s) == MINGW* || $(uname -s) == MSYS* ]] && { echo "solo macOS/Linux (en Windows toca el registro)"; exit 77; }
+  local home="$TMP/privacy-home" bin="$TMP/privacy-bin" out
+  mkdir -p "$home" "$bin"
+  # flutter y dart que no guardan nada, como los de verdad en CI (se creen un bot)
+  printf '#!/bin/sh\nexit 0\n' >"$bin/flutter"
+  cp "$bin/flutter" "$bin/dart"
+  chmod +x "$bin/flutter" "$bin/dart"
+  out="$(HOME="$home" USERPROFILE="$home" PATH="$bin:$PATH" node "$DOCTOR" fix privacy --yes 2>&1)"
+  grep -qx 'reporting=0' "$home/.dart-tool/dart-flutter-telemetry.config" 2>/dev/null || { echo "no quedó reporting=0: $out"; exit 1; }
+}
+t "neon fix privacy apaga Flutter/Dart aunque flutter no lo guarde" case_fix_privacy_dart
+
 case_opsec_git() {
   need node
   need git

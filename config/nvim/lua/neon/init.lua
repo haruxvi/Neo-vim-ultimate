@@ -204,11 +204,30 @@ function M.extras()
     end
   end
 
+  -- lang.elixir reemplaza linters_by_ft/linters de nvim-lint en vez de sumarse (se perdían markdownlint,
+  -- hadolint, eslint…): un fragmento antes los guarda y otro después los repone
+  local saved = {}
+  local before = {
+    "mfussenegger/nvim-lint",
+    optional = true,
+    opts = function(_, o)
+      saved = { by_ft = o.linters_by_ft or {}, linters = o.linters or {} }
+    end,
+  }
+  local after = {
+    "mfussenegger/nvim-lint",
+    optional = true,
+    opts = function(_, o)
+      o.linters_by_ft = vim.tbl_extend("keep", o.linters_by_ft or {}, saved.by_ft)
+      o.linters = vim.tbl_extend("keep", o.linters or {}, saved.linters)
+    end,
+  }
   local seen, specs = {}, {}
   for _, extra in ipairs(list) do
     if not seen[extra] then
       seen[extra] = true
-      specs[#specs + 1] = { import = "lazyvim.plugins.extras." .. extra }
+      local spec = { import = "lazyvim.plugins.extras." .. extra }
+      vim.list_extend(specs, extra == "lang.elixir" and { before, spec, after } or { spec })
     end
   end
   return specs

@@ -177,13 +177,24 @@ else
 
   -- b) reintento en serie de lo que falte, dos veces: las descargas grandes (jdtls, omnisharp)
   --    a veces se cortan en la primera
+  -- shortcut: URLs muertas del registro de Mason (2026-12): jdtls apunta a un snapshot que Eclipse borró
+  -- y omnisharp v2.0.0 renombró sus archivos. Quitar cuando el registro los corrija.
+  local JDTLS_DEAD = "snapshots/jdt%-language%-server%-.-%-202610191322%.tar%.gz"
+  local JDTLS_OK = "milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz"
+  local FALLBACK = { omnisharp = "v1.39.15" } -- versión del segundo intento
   local failed = {}
-  local function install(name, p)
-    log("Mason: instalando " .. name)
+  local function install(name, p, version)
+    log("Mason: instalando " .. name .. (version and " " .. version or ""))
     mason_cleanup(name, p)
+    for _, d in ipairs(name == "jdtls" and vim.tbl_get(p, "spec", "source", "download") or {}) do
+      local url = d.files and d.files["jdtls.tar.gz"]
+      if url then
+        d.files["jdtls.tar.gz"] = url:gsub(JDTLS_DEAD, JDTLS_OK)
+      end
+    end
     local reason
     pcall(function()
-      p:install({}, function(success, err)
+      p:install({ version = version }, function(success, err)
         reason = not success and tostring(err) or nil
       end)
     end)
@@ -191,7 +202,8 @@ else
       return not p:is_installing()
     end, 1000, "Mason " .. name)
     if reason then
-      log(("Mason: %s falló: %s"):format(name, reason:gsub("%s+", " "):sub(1, 300)))
+      -- el final del error es lo que dice la causa (cargo, R, wget…)
+      log(("Mason: %s falló: …%s"):format(name, reason:gsub("%s+", " "):sub(-400)))
     end
     return p:is_installed()
   end
@@ -199,7 +211,7 @@ else
     local p = pkg(name)
     if not p then
       failed[#failed + 1] = name .. " (no está en el registro)"
-    elseif not p:is_installed() and not install(name, p) and not install(name, p) then
+    elseif not p:is_installed() and not install(name, p) and not install(name, p, FALLBACK[name]) then
       failed[#failed + 1] = name
     end
   end
@@ -271,13 +283,14 @@ if ok_ts and type(ts.install) == "function" and type(ts.get_installed) == "funct
     --    por Smart App Control (Windows) falla al cargarse. Se recompilan una vez.
     local reasons = {}
     local function broken()
+      vim.o.rtp = vim.o.rtp -- si site/ no existía al arrancar, Neovim no ve los parsers nuevos hasta refrescar el rtp
       local bad = {}
       for _, lang in ipairs(wanted) do
         if not vim.tbl_contains(rest, lang) then
-          local ok_add, res = pcall(vim.treesitter.language.add, lang)
+          local ok_add, res, err = pcall(vim.treesitter.language.add, lang)
           if not ok_add or not res then
             bad[#bad + 1] = lang
-            reasons[lang] = tostring(res)
+            reasons[lang] = tostring(err or res)
           end
         end
       end

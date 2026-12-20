@@ -1152,6 +1152,12 @@ section("Linters (nvim-lint)")
 --- Corre los linters del buffer y espera el diagnóstico `code` (o uno que diga `word`). Si no llega,
 --- el fallo trae el error de try_lint, lo que imprime el linter solo y los avisos (en CI no hay más)
 local function lint_check(buf, cmd, code, word)
+  local ft = vim.bo[buf].filetype
+  local by_ft = require("lint").linters_by_ft[ft]
+  ok(
+    vim.tbl_contains(by_ft or {}, cmd),
+    ("nvim-lint no tiene %s para %s (tiene %s)"):format(cmd, ft, vim.inspect(by_ft))
+  )
   local okl, err = pcall(require("lint").try_lint)
   if diag(buf, code, 30000) or diag(buf, word, 5000) then
     return
@@ -1384,35 +1390,28 @@ section("Backend: APIs, bases de datos, debug, tests")
 test("Hurl: request real contra servidor local", function()
   need_profile("backend")
   need("hurl")
-  local py = has("python") and "python" or "python3"
-  need(py)
+  need("node") -- python -m http.server no alcanzaba a arrancar en 30 s en el runner de macOS
   local port = 18000 + math.random(1, 999)
-  write("api/index.html", "hola neon")
   local listening, server_err = false, ""
   local server = vim.system({
-    py,
-    "-u",
-    "-m",
-    "http.server",
-    tostring(port),
-    "--bind",
-    "127.0.0.1",
-    "--directory",
-    vim.fs.joinpath(tmp, "api"),
+    "node",
+    "-e",
+    ("require('http').createServer((q, r) => r.end('hola neon')).listen(%d, '127.0.0.1', () => console.log('listo'))"):format(
+      port
+    ),
   }, {
     stdout = function(_, data)
-      listening = listening or (data or ""):find("Serving HTTP", 1, true) ~= nil
+      listening = listening or (data or ""):find("listo", 1, true) ~= nil
     end,
     stderr = function(_, data)
       server_err = server_err .. (data or "")
     end,
   })
   local okk, res = pcall(function()
-    -- se espera a que escuche: en macOS el primer arranque de Python puede tardar varios segundos
     local up = wait(30000, function()
       return listening
     end)
-    ok(up, ("el servidor de prueba (%s -m http.server) no arrancó: %s"):format(py, server_err))
+    ok(up, "el servidor de prueba (node) no arrancó: " .. server_err)
     local hurl = write(
       "api/test.hurl",
       ('GET http://127.0.0.1:%d/index.html\nHTTP 200\n[Asserts]\nbody contains "neon"\n'):format(port)
