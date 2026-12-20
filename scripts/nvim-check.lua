@@ -33,9 +33,11 @@ local samples = {
 }
 
 local t0 = vim.uv.hrtime()
+local slow = {} -- archivos que tardan en abrir (algo síncrono en un plugin o el equipo sin memoria)
 for _, s in ipairs(samples) do
   local path = vim.fs.joinpath(dir, s[1])
   vim.fn.writefile(s[2], path)
+  local t = vim.uv.hrtime()
   local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
   if not ok then
     errors[#errors + 1] = s[1] .. ": " .. tostring(err)
@@ -43,6 +45,10 @@ for _, s in ipairs(samples) do
   vim.wait(1200, function()
     return false
   end, 100)
+  local secs = (vim.uv.hrtime() - t) / 1e9
+  if secs > 6 then
+    slow[#slow + 1] = ("%s %.1fs"):format(s[1], secs)
+  end
 end
 
 -- Módulos propios
@@ -84,7 +90,24 @@ else
   report[#report + 1] = ("ERRORES (%d):"):format(#errors)
   vim.list_extend(report, errors)
 end
+if #slow > 0 then
+  report[#report + 1] = "Lentos al abrir: " .. table.concat(slow, ", ")
+end
 local out = vim.env.NEON_CHECK_OUT or vim.fs.joinpath(dir, "report.txt")
 vim.fn.writefile(report, out)
 io.stdout:write(table.concat(report, "\n") .. "\n")
+-- En GitHub Actions, como anotaciones: se leen sin bajar los logs
+if vim.env.GITHUB_ACTIONS == "true" then
+  local function annotate(kind, title, msg)
+    msg = tostring(msg):gsub("%%", "%%25"):gsub("\r", ""):gsub("\n", "%%0A"):sub(1, 1500)
+    io.stdout:write(("::%s title=%s::%s\n"):format(kind, title, msg))
+  end
+  annotate("notice", "nvim-check", report[1] .. "\n" .. report[2])
+  for _, e in ipairs(errors) do
+    annotate("error", "nvim-check", e)
+  end
+  if #slow > 0 then
+    annotate("warning", "nvim-check lento", table.concat(slow, ", "))
+  end
+end
 vim.cmd("qa!")

@@ -11,4 +11,4 @@ brew "age"
 brew "sops"
 brew "gnupg"
 brew "openssl@3"
-brew "mitmproxy"
+# mitmproxy: install.sh lo instala con uv (ya no es fórmula de Homebrew)

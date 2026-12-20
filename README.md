@@ -60,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/haruxvi/Neo-vim-ultimate/main/insta
 Qué hace, en orden:
 
 1. Instala los paquetes con **Homebrew** (macOS y Linux) o **Scoop** (Windows, sin permisos de admin).
-2. Instala los runtimes: JDK 25 y 21, Maven y Gradle con **mise** (Scoop en Windows); Rust con rustup; Flutter; Python con **uv**.
+2. Instala los runtimes: JDK 25 y 21, Maven y Gradle con **mise** (Scoop en Windows); Rust con rustup (si ya tienes uno, usa el tuyo); Flutter; Python con **uv**.
 3. Crea un venv para Neovim (pynvim y Jupyter) y un kernel de datos llamado `neon-ds`.
 4. Instala los agentes: Claude Code, Codex, Gemini CLI, OpenCode y **Herdr**.
 5. Enlaza las configuraciones. Lo que ya existía se respalda como `*.bak-<fecha>`. En tu `.zshrc`, `$PROFILE` y `.gitconfig` solo agrega una línea, sin reemplazar nada.

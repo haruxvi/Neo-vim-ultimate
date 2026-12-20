@@ -378,6 +378,8 @@ install_python() {
     uv tool install -q harlequin || true
     ok "Kernel Jupyter 'neon-ds' + JupyterLab + VisiData + Harlequin"
   fi
+  # mitmproxy dejó de ser fórmula de Homebrew (en macOS es cask): con uv sirve igual en macOS y Linux
+  if has_profile security; then uv tool install -q mitmproxy && ok "mitmproxy" || warn "mitmproxy"; fi
 }
 
 install_ai() {

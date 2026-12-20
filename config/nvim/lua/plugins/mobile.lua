@@ -24,7 +24,12 @@ return {
         dev_log = { enabled = true, notify_errors = false, open_cmd = "botright 12split" },
         debugger = { enabled = LazyVim.has("nvim-dap") },
         lsp = {
-          color = { enabled = true, background = false, virtual_text = true },
+          -- Neovim 0.12 ya pinta los colores del LSP (si se le pasa `color`, flutter-tools avisa
+          -- que está obsoleta al abrir cada .dart); en 0.11 los pinta flutter-tools
+          color = vim.fn.has("nvim-0.12") == 0 and { enabled = true, background = false, virtual_text = true } or nil,
+          on_attach = vim.fn.has("nvim-0.12") == 1 and function(_, buf)
+            vim.lsp.document_color.enable(true, { bufnr = buf }, { style = "virtual" })
+          end or nil,
           capabilities = function(config)
             local ok, blink = pcall(require, "blink.cmp")
             return ok and blink.get_lsp_capabilities(config) or config

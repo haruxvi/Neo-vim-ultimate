@@ -212,8 +212,11 @@ function Install-Packages {
   if (Test-Profile 'web') { Install-ScoopApps 'web' @('pnpm', 'bun') }
   if ((Test-Profile 'backend') -or (Test-Profile 'mobile')) { Install-ScoopApps 'java' @('java/temurin21-jdk', 'java/temurin25-jdk', 'maven', 'gradle', 'kotlin') } # 25 al final: JAVA_HOME (jdtls lo necesita)
   if (Test-Profile 'backend') {
-    Install-ScoopApps 'backend' @('go', 'sqlite', 'duckdb', 'grpcurl', 'protobuf', 'hurl', 'rustup-gnu')
-    # Rust con toolchain GNU (usa el gcc de Scoop, sin Visual Studio) + rust-analyzer para Neovim
+    # Rust: si ya tienes rustup se usa ese (el de Scoop cambiaría tu RUSTUP_HOME y con eso tu toolchain).
+    # Si no, rustup con toolchain GNU (usa el gcc de Scoop, sin Visual Studio). Más rust-analyzer para Neovim
+    $backend = @('go', 'sqlite', 'duckdb', 'grpcurl', 'protobuf', 'hurl')
+    if (-not (Test-Cmd rustup)) { $backend += 'rustup-gnu' }
+    Install-ScoopApps 'backend' $backend
     if (Test-Cmd rustup) {
       rustup component add rust-analyzer rust-src *> $null
       if ($LASTEXITCODE -eq 0) { Write-Ok 'Rust (GNU) + rust-analyzer' } else { Write-Warn 'rustup component add rust-analyzer' }

@@ -28,16 +28,28 @@ jobs:
       - uses: actions/checkout@v5
       - name: Espacio en disco (Linux)
         if: runner.os == 'Linux'
-        # el perfil ultimate pesa: se quitan SDKs del runner que Neon no usa
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+        # el perfil ultimate pesa: se quitan SDKs del runner que Neon no usa (Neon trae sus propios runtimes)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift
+          docker image prune -af >/dev/null 2>&1 || true
+          df -h /
       - name: Instalar con el perfil ultimate
         run: bash install.sh --profiles ultimate --yes --no-gui
+      - name: Recursos tras instalar
+        # como anotaciones: si un paso muere por falta de disco o memoria, se ve sin bajar los logs
+        run: |
+          echo "::notice title=Disco tras instalar::$(df -h / "$HOME" | tail -n +2 | awk '{print $6": "$4" libres de "$2}' | tr '\n' ' ')"
+          if [ "$RUNNER_OS" = Linux ]; then mem="$(free -m | awk 'NR==2{print $7" MB libres de "$2" MB"}')"; else mem="$(( $(sysctl -n hw.memsize) / 1048576 )) MB"; fi
+          echo "::notice title=Memoria::$mem"
       - name: neon doctor
         run: |
           eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
           node lib/neon-doctor.mjs doctor
+          # lo que no esté bien, como anotación
+          node lib/neon-doctor.mjs doctor --json | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{for(const c of JSON.parse(s).checks)if(c.status==="fail"||c.status==="warn")console.log(`::warning title=neon doctor · ${c.id}::${c.detail}`)})'
       - name: Chequeo headless de Neovim
+        timeout-minutes: 20
         run: |
           eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
@@ -45,6 +57,8 @@ jobs:
           cat report.txt
           ! grep -q '^ERRORES' report.txt
       - name: Suite de Neovim (todos los lenguajes)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 90
         run: |
           eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null || /home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"

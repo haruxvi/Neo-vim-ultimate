@@ -266,6 +266,11 @@ Test-Case ("herramientas de los perfiles activos responden ({0} en catálogo)" -
     $global:LASTEXITCODE = 0
     $text = try { & $k @($args_ -split ' ') 2>&1 | Out-String } catch { $_.Exception.Message }
     if ($text -match 'Application Control|Control de aplicaciones|Could not create process') { $blocked += $k }
+    elseif ($text -match 'Unknown binary|is not installed for the toolchain') {
+      # rustup deja el proxy de rust-analyzer aunque el componente no esté (pasa en el runner de GitHub)
+      $checked--
+      if ($enabled -contains $profile_) { $bad += "$k (falta: rustup component add $k)" }
+    }
     elseif ($LASTEXITCODE -ne 0) { $bad += "$k (exit $LASTEXITCODE)" }
   }
   Write-Host "      $checked herramientas verificadas (perfiles: $($enabled -join ', '))" -ForegroundColor DarkGray
